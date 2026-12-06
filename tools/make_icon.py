@@ -1,4 +1,4 @@
-"""Generates src/Tempo.App/Assets/Tempo.ico from tools/tempo-icon.svg.
+"""Generates src/Tempo.App/Assets/Tempo.ico from the repository's favicon.svg.
 
 Each frame is rendered straight from the vector source by headless Chrome or Edge
 (transparent background) and stored as an embedded PNG. No Python packages needed.
@@ -7,7 +7,7 @@ Usage: python tools/make_icon.py src/Tempo.App/Assets/Tempo.ico
 import os, pathlib, shutil, struct, subprocess, sys, tempfile
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-SVG = pathlib.Path(__file__).with_name('tempo-icon.svg')
+SVG = pathlib.Path(__file__).resolve().parents[1] / 'favicon.svg'
 BROWSERS = [
     r'C:\Program Files\Google\Chrome\Application\chrome.exe',
     r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
