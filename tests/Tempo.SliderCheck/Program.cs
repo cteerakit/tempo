@@ -148,6 +148,24 @@ internal static partial class Program
                 directory.Delete(true);
             }
         }
+        if (args.Contains("--calendar"))
+        {
+            try { return CheckCalendar(app, assembly, services, args); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
+        if (args.Contains("--media-cover"))
+        {
+            try { return CheckMediaCover(app, assembly, services, args); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
         if (args.Contains("--hidden-icons"))
         {
             try { return CheckHiddenIconsPanel(app, assembly, services, args); }

@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tempo.App.Shell;
+using Tempo.Core.Media;
 using Windows.Media.Control;
 using Session = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 using SessionManager = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
@@ -35,6 +36,9 @@ internal sealed class MediaSettings
 /// <summary>Now playing, from whichever app Windows considers the current media session.</summary>
 internal sealed partial class MediaWidget(WidgetContext context, MediaSettings settings) : WidgetViewModelBase(context)
 {
+    /// <summary>The space a cover may take in the flyout; it fills this as far as its shape allows.</summary>
+    private const double MaxCoverWidth = 250, MaxCoverHeight = 300;
+
     private SessionManager? _manager;
     private Session? _session;
     private int _artworkVersion;
@@ -51,7 +55,20 @@ internal sealed partial class MediaWidget(WidgetContext context, MediaSettings s
     public partial string Artist { get; set; } = "";
 
     [ObservableProperty]
-    public partial ImageSource? Artwork { get; set; }
+    [NotifyPropertyChangedFor(nameof(CoverSize))]
+    public partial BitmapSource? Artwork { get; set; }
+
+    /// <summary>The flyout cover's size, in the shape of the artwork; square when there is none.</summary>
+    public Size CoverSize
+    {
+        get
+        {
+            if (Artwork is not { PixelWidth: > 0, PixelHeight: > 0 } art)
+                return new Size(MaxCoverWidth, MaxCoverWidth);
+            var scale = Math.Min(MaxCoverWidth / art.PixelWidth, MaxCoverHeight / art.PixelHeight);
+            return new Size(Math.Round(art.PixelWidth * scale), Math.Round(art.PixelHeight * scale));
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PlayPauseGlyph))]
@@ -162,23 +179,14 @@ internal sealed partial class MediaWidget(WidgetContext context, MediaSettings s
             Title = props.Title ?? "";
             Artist = props.Artist ?? "";
 
-            ImageSource? artwork = null;
+            BitmapSource? artwork = null;
             if (props.Thumbnail is not null)
             {
                 using var winrtStream = await props.Thumbnail.OpenReadAsync();
                 using var source = winrtStream.AsStreamForRead();
                 var buffer = new MemoryStream();
                 await source.CopyToAsync(buffer);
-                buffer.Position = 0;
-
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.DecodePixelWidth = 160;
-                image.StreamSource = buffer;
-                image.EndInit();
-                image.Freeze();
-                artwork = image;
+                artwork = DecodeCover(buffer);
             }
             if (version == _artworkVersion)
                 Artwork = artwork;
@@ -188,6 +196,33 @@ internal sealed partial class MediaWidget(WidgetContext context, MediaSettings s
             // Some players report a session before their metadata is ready; the next change event retries.
             Log.Error("Could not read media properties", ex);
         }
+    }
+
+    private static BitmapSource DecodeCover(MemoryStream data)
+    {
+        data.Position = 0;
+        var width = BitmapFrame.Create(data, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).PixelWidth;
+
+        data.Position = 0;
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        // Enough for the flyout on a high-DPI screen. Browsers send far smaller covers, which stay as they are.
+        if (width > 640)
+            image.DecodePixelWidth = 640;
+        image.StreamSource = data;
+        image.EndInit();
+
+        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
+        var stride = bgra.PixelWidth * 4;
+        var pixels = new byte[stride * bgra.PixelHeight];
+        bgra.CopyPixels(pixels, stride, 0);
+        var area = CoverPadding.FindPicture(pixels, bgra.PixelWidth, bgra.PixelHeight);
+
+        var cover = BitmapSource.Create(area.Width, area.Height, 96, 96, PixelFormats.Bgra32, null,
+            pixels.AsSpan(area.Y * stride + area.X * 4).ToArray(), stride);
+        cover.Freeze();
+        return cover;
     }
 
     private async Task Run(Func<Session, Task<bool>> action)

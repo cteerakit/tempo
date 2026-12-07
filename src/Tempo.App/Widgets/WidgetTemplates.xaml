@@ -39,7 +39,7 @@
     <DataTemplate DataType="{x:Type w:StartWidget}">
         <Button Style="{StaticResource WidgetButton}" Padding="0" Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
                 Command="{Binding OpenCommand}" ToolTip="Start">
-            <Path Width="{Binding Bar.GlyphSize}" Height="{Binding Bar.GlyphSize}" Stretch="Uniform" Fill="{DynamicResource Accent}"
+            <Path Style="{StaticResource PressScale}" Width="{Binding Bar.GlyphSize}" Height="{Binding Bar.GlyphSize}" Stretch="Uniform" Fill="{DynamicResource Accent}"
                   Data="M0,0 H7 V7 H0 Z M8,0 H15 V7 H8 Z M0,8 H7 V15 H0 Z M8,8 H15 V15 H8 Z" />
         </Button>
     </DataTemplate>
@@ -377,7 +377,13 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource WidgetButton}" Padding="8,6" Margin="0" Command="{Binding PreviousMonthCommand}" ToolTip="Previous month">
                                 <TextBlock Style="{StaticResource Icon}" FontSize="11" Text="&#xE70E;" />
                             </Button>
-                            <TextBlock Text="{Binding MonthTitle}" Style="{StaticResource Heading}" VerticalAlignment="Center" />
+                            <c:SlidingContent Content="{Binding Month}">
+                                <c:SlidingContent.ContentTemplate>
+                                    <DataTemplate DataType="{x:Type w:CalendarMonth}">
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </c:SlidingContent.ContentTemplate>
+                            </c:SlidingContent>
                         </DockPanel>
                         <ItemsControl ItemsSource="{Binding WeekdayNames}" Focusable="False">
                             <ItemsControl.ItemsPanel>
@@ -391,30 +397,36 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <ItemsControl ItemsSource="{Binding Days}" Focusable="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Columns="7" Rows="6" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type w:CalendarDay}">
-                                    <Border x:Name="Cell" Width="32" Height="32" CornerRadius="16" Margin="1" Background="Transparent">
-                                        <TextBlock x:Name="Number" Text="{Binding Day}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12.5" />
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
-                                            <Setter TargetName="Number" Property="Opacity" Value="0.35" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsToday}" Value="True">
-                                            <Setter TargetName="Cell" Property="Background" Value="{DynamicResource Accent}" />
-                                            <Setter TargetName="Number" Property="Foreground" Value="{DynamicResource Accent.Foreground}" />
-                                            <Setter TargetName="Number" Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
+                        <c:SlidingContent Content="{Binding Month}">
+                            <c:SlidingContent.ContentTemplate>
+                                <DataTemplate DataType="{x:Type w:CalendarMonth}">
+                                    <ItemsControl ItemsSource="{Binding Days}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Columns="7" Rows="6" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type w:CalendarDay}">
+                                                <Border x:Name="Cell" Width="32" Height="32" CornerRadius="16" Margin="1" Background="Transparent">
+                                                    <TextBlock x:Name="Number" Text="{Binding Day}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12.5" />
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
+                                                        <Setter TargetName="Number" Property="Opacity" Value="0.35" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsToday}" Value="True">
+                                                        <Setter TargetName="Cell" Property="Background" Value="{DynamicResource Accent}" />
+                                                        <Setter TargetName="Number" Property="Foreground" Value="{DynamicResource Accent.Foreground}" />
+                                                        <Setter TargetName="Number" Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </c:SlidingContent.ContentTemplate>
+                        </c:SlidingContent>
                     </StackPanel>
                 </Border>
             </Popup>
@@ -429,7 +441,7 @@
                               IsChecked="{Binding IsFlyoutOpen}"
                               ToolTip="{Binding Summary}">
                     <DockPanel>
-                        <Grid x:Name="MediaArtwork" DockPanel.Dock="Left" Width="{Binding Bar.IconSize}" Height="{Binding Bar.IconSize}" Margin="0,0,8,0"
+                        <Grid x:Name="MediaArtwork" DockPanel.Dock="Left" RenderOptions.BitmapScalingMode="HighQuality" Width="{Binding Bar.IconSize}" Height="{Binding Bar.IconSize}" Margin="0,0,8,0"
                               Visibility="{Binding Settings.ShowArtwork, Converter={StaticResource ShowIf}}">
                             <Border CornerRadius="5" Background="{DynamicResource Widget.HoverBackground}">
                                 <TextBlock Style="{StaticResource Icon}" FontSize="12" Text="&#xEC4F;" />
@@ -463,7 +475,9 @@
             <Popup Style="{StaticResource WidgetFlyout}" PlacementTarget="{Binding ElementName=Toggle}" IsOpen="{Binding IsFlyoutOpen}">
                 <Border Style="{StaticResource FlyoutPanel}" Width="280">
                     <StackPanel>
-                        <Grid Height="250" Margin="0,0,0,14">
+                        <!-- Takes the artwork's own shape: wide, square or tall. -->
+                        <Grid Width="{Binding CoverSize.Width}" Height="{Binding CoverSize.Height}" Margin="0,0,0,14" HorizontalAlignment="Center"
+                              RenderOptions.BitmapScalingMode="HighQuality">
                             <Border CornerRadius="10" Background="{DynamicResource Widget.HoverBackground}">
                                 <TextBlock Style="{StaticResource Icon}" FontSize="48" Text="&#xEC4F;" Opacity="0.6" />
                             </Border>

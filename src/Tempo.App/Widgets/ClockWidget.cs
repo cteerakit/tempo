@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -24,10 +23,14 @@ internal sealed class ClockSettings
 
 internal sealed record CalendarDay(int Day, bool IsToday, bool IsCurrentMonth);
 
+/// <summary>One page of the calendar. Ordered by date so the view knows which way to slide.</summary>
+internal sealed record CalendarMonth(DateTime FirstDay, string Title, IReadOnlyList<CalendarDay> Days) : IComparable
+{
+    public int CompareTo(object? other) => other is CalendarMonth month ? FirstDay.CompareTo(month.FirstDay) : 1;
+}
+
 internal sealed partial class ClockWidget(WidgetContext context, ClockSettings settings) : WidgetViewModelBase(context)
 {
-    private DateTime _displayedMonth = FirstOfMonth(DateTime.Today);
-
     public ClockSettings Settings { get; } = settings;
 
     [ObservableProperty]
@@ -40,9 +43,7 @@ internal sealed partial class ClockWidget(WidgetContext context, ClockSettings s
     public partial string LongDate { get; set; } = "";
 
     [ObservableProperty]
-    public partial string MonthTitle { get; set; } = "";
-
-    public ObservableCollection<CalendarDay> Days { get; } = [];
+    public partial CalendarMonth? Month { get; set; }
 
     public IReadOnlyList<string> WeekdayNames { get; } = GetWeekdayNames();
 
@@ -57,22 +58,21 @@ internal sealed partial class ClockWidget(WidgetContext context, ClockSettings s
     {
         if (!isOpen)
             return;
-        _displayedMonth = FirstOfMonth(DateTime.Today);
-        BuildMonth();
+        // Via null, so the calendar opens on this month rather than sliding there from wherever it was left.
+        Month = null;
+        Month = BuildMonth(FirstOfMonth(DateTime.Today));
     }
 
     [RelayCommand]
-    private void PreviousMonth()
-    {
-        _displayedMonth = _displayedMonth.AddMonths(-1);
-        BuildMonth();
-    }
+    private void PreviousMonth() => MoveMonth(-1);
 
     [RelayCommand]
-    private void NextMonth()
+    private void NextMonth() => MoveMonth(1);
+
+    private void MoveMonth(int months)
     {
-        _displayedMonth = _displayedMonth.AddMonths(1);
-        BuildMonth();
+        if (Month is { } month)
+            Month = BuildMonth(month.FirstDay.AddMonths(months));
     }
 
     private void Tick()
@@ -83,21 +83,17 @@ internal sealed partial class ClockWidget(WidgetContext context, ClockSettings s
         LongDate = now.ToString("D", CultureInfo.CurrentCulture);
     }
 
-    private void BuildMonth()
+    private static CalendarMonth BuildMonth(DateTime month)
     {
         var culture = CultureInfo.CurrentCulture;
-        MonthTitle = _displayedMonth.ToString("MMMM yyyy", culture);
-
         var firstDay = culture.DateTimeFormat.FirstDayOfWeek;
-        var offset = ((int)_displayedMonth.DayOfWeek - (int)firstDay + 7) % 7;
-        var start = _displayedMonth.AddDays(-offset);
+        var offset = ((int)month.DayOfWeek - (int)firstDay + 7) % 7;
+        var start = month.AddDays(-offset);
 
-        Days.Clear();
-        for (var i = 0; i < 42; i++)
-        {
-            var day = start.AddDays(i);
-            Days.Add(new CalendarDay(day.Day, day == DateTime.Today, day.Month == _displayedMonth.Month));
-        }
+        var days = Enumerable.Range(0, 42).Select(i => start.AddDays(i))
+            .Select(day => new CalendarDay(day.Day, day == DateTime.Today, day.Month == month.Month))
+            .ToList();
+        return new CalendarMonth(month, month.ToString("MMMM yyyy", culture), days);
     }
 
     private static string Format(DateTime value, string format, string fallback)
