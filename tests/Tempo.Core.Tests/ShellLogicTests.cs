@@ -124,6 +124,21 @@ public class ShellLogicTests
     }
 
     [Fact]
+    public void VersionedApps_KeepTheirPinAndGroupAcrossUpdates()
+    {
+        const string old = @"C:\Apps\Discord\app-1.0.9270\Discord.exe";
+        const string updated = @"C:\Apps\Discord\app-1.0.9271\Discord.exe";
+
+        Assert.True(AppGrouping.MatchesPin(null, old, null, updated));
+        Assert.True(AppGrouping.MatchesPin(null, @"C:\Apps\Discord\Discord.exe", null, updated));
+        Assert.Equal(AppGrouping.GetGroupKey(null, old, 1), AppGrouping.GetGroupKey(null, updated, 2));
+
+        Assert.False(AppGrouping.MatchesPin(null, old, null, @"C:\Apps\Discord\app-1.0.9271\Other.exe"));
+        Assert.False(AppGrouping.MatchesPin(null, old, null, @"C:\Apps\Slack\app-1.0.9271\Discord.exe"));
+        Assert.False(AppGrouping.MatchesPin(null, @"C:\Apps\app-one\a.exe", null, @"C:\Apps\app-two\a.exe"));
+    }
+
+    [Fact]
     public void CpuUsage_FromSampleDeltas()
     {
         var cpu = new CpuUsageCalculator();

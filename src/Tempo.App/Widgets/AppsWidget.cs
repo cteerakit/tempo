@@ -71,6 +71,9 @@ internal sealed partial class AppEntry(string key, AppsWidget owner) : Observabl
     [ObservableProperty]
     public partial ImageSource? Icon { get; set; }
 
+    /// <summary>The app's icon before any browser profile badge is added to make <see cref="Icon"/>.</summary>
+    public ImageSource? BaseIcon { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPinned))]
     public partial PinnedApp? Pin { get; set; }
@@ -357,7 +360,7 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         {
             _iconPixels = iconPixels;
             foreach (var entry in Entries)
-                entry.Icon = null;
+                entry.BaseIcon = null;
         }
 
         var foreground = GetForegroundWindow();
@@ -448,15 +451,18 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
 
         var isBrowserProfile = AppGrouping.IsBrowserIdentity(first?.Aumid ?? pin?.Aumid)
                                && !AppGrouping.IsBrowserWebApp(first?.Aumid ?? pin?.Aumid);
-        if (entry.Icon is null || isBrowserProfile)
+        var webAppId = isWebApp ? first?.Aumid : AppGrouping.IsBrowserWebApp(pin?.Aumid) ? pin?.Aumid : null;
+        if (entry.BaseIcon is null || isBrowserProfile)
         {
             var iconPath = pin?.LaunchPath ?? profileShortcut ?? appsFolderPath ?? first?.ExePath;
-            var webAppId = isWebApp ? first?.Aumid : pin?.Aumid;
-            entry.Icon = (AppGrouping.IsBrowserWebApp(webAppId) ? ShellIcons.ForWebApp(webAppId!, _iconPixels, first?.Hwnd ?? 0) : null)
+            entry.BaseIcon = (webAppId is not null ? ShellIcons.ForWebApp(webAppId, _iconPixels, first?.Hwnd ?? 0) : null)
                          ?? (isBrowserProfile ? ShellIcons.ForBrowserProfile(first?.Hwnd ?? 0, pin?.LaunchPath ?? profileShortcut, _iconPixels) : null)
                          ?? (iconPath is null ? null : ShellIcons.ForPath(iconPath, _iconPixels))
                          ?? (first is null ? null : ShellIcons.ForWindow(first.Hwnd));
         }
+        // Checked on every refresh, so a changed profile picture shows up without a restart.
+        entry.Icon = webAppId is not null && entry.BaseIcon is { } baseIcon
+            ? ProfileBadges.Apply(baseIcon, webAppId, first?.Hwnd ?? 0, _iconPixels) : entry.BaseIcon;
 
         // Window list, kept in place so open flyouts don't flicker.
         for (var i = 0; i < windows.Count; i++)
@@ -475,7 +481,7 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
             item.Title = w.Title;
             item.IsActive = w.Hwnd == foreground;
             item.IsMinimized = w.IsMinimized;
-            if (isBrowserProfile) item.Icon = entry.Icon;
+            if (isBrowserProfile || isWebApp) item.Icon = entry.Icon;
         }
         while (entry.Windows.Count > windows.Count)
             entry.Windows.RemoveAt(entry.Windows.Count - 1);

@@ -297,9 +297,11 @@ internal static class PinnedApps
         if (DateTime.UtcNow - _shortcutsScannedAt > TimeSpan.FromSeconds(30))
         {
             AppShortcuts.Clear();
-            foreach (var root in new[] { TaskbarPinFolder,
-                         Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-                         Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms) })
+            // The first match wins. Windows deletes its taskbar shortcuts on unpin, which would break a Tempo pin
+            // that points at one, so those are the last resort.
+            foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                         Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+                         TaskbarPinFolder })
             {
                 if (!Directory.Exists(root)) continue;
                 foreach (var path in Directory.EnumerateFiles(root, "*.lnk", new EnumerationOptions
@@ -350,13 +352,15 @@ internal static class PinnedApps
             var (exe, arguments, aumid) = ReadShortcut(target);
             return new PinnedApp(target, Path.GetFileNameWithoutExtension(target), target, exe, aumid, arguments);
         }
-        var launchTarget = AppLauncher.ResolveExecutable(target)!;
+        var launchTarget = AppLauncher.ResolveInstalledVersion(AppLauncher.ResolveExecutable(target)!);
         if (!File.Exists(launchTarget))
             launchTarget = target;
         var name = Path.GetFileNameWithoutExtension(launchTarget);
         try
         {
-            var description = System.Diagnostics.FileVersionInfo.GetVersionInfo(launchTarget).FileDescription;
+            // A versioned app's root launcher can describe itself as one ("Gemini Launcher"), so ask the app instead.
+            var described = AppLauncher.TryParseVersioned(target, out _, out _) ? target : launchTarget;
+            var description = System.Diagnostics.FileVersionInfo.GetVersionInfo(described).FileDescription;
             if (!string.IsNullOrWhiteSpace(description))
                 name = description;
         }

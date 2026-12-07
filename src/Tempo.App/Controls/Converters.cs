@@ -111,9 +111,9 @@ public static class Input
 }
 
 /// <summary>
-/// Horizontal popup offset that centres a flyout panel on its placement target. Top/Bottom placement aligns the popup
-/// window's left edge to the target's, so the offset is half the width difference, less the panel's shadow margin
-/// (the converter parameter) that sits inside the popup window.
+/// Horizontal popup offset that centres a flyout panel on its placement target. Top/Bottom placement aligns the
+/// panel's own left edge to the target's (its shadow margin is already excluded), so the offset is half the width
+/// difference.
 /// </summary>
 public sealed class CenterOnTargetConverter : IMultiValueConverter
 {
@@ -121,8 +121,7 @@ public sealed class CenterOnTargetConverter : IMultiValueConverter
     {
         if (values is not [double target, double panel] || double.IsNaN(target) || double.IsNaN(panel))
             return 0d;
-        var margin = parameter is null ? 0 : System.Convert.ToDouble(parameter, CultureInfo.InvariantCulture);
-        return (target - panel) / 2 - margin;
+        return (target - panel) / 2;
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();

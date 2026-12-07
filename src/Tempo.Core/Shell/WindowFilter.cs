@@ -83,7 +83,7 @@ public static class AppGrouping
         if (!string.IsNullOrWhiteSpace(appUserModelId))
             return "aumid:" + appUserModelId.Trim().ToLowerInvariant();
         if (!string.IsNullOrWhiteSpace(exePath))
-            return "exe:" + NormalizePath(exePath);
+            return "exe:" + UnversionedPath(exePath);
         return "hwnd:" + hwnd;
     }
 
@@ -99,7 +99,7 @@ public static class AppGrouping
 
         if (string.IsNullOrWhiteSpace(pinTargetPath) || string.IsNullOrWhiteSpace(windowExePath))
             return false;
-        return NormalizePath(pinTargetPath) == NormalizePath(windowExePath)
+        return UnversionedPath(pinTargetPath) == UnversionedPath(windowExePath)
                || IsSquirrelLaunch(pinTargetPath, pinArguments, windowExePath);
     }
 
@@ -126,6 +126,17 @@ public static class AppGrouping
                && appDir is not null
                && Path.GetFileName(appDir).StartsWith("app-", StringComparison.Ordinal)
                && Path.GetDirectoryName(appDir) == Path.GetDirectoryName(target);
+    }
+
+    /// <summary>
+    /// Maps <c>{root}\app-1.2.3\App.exe</c> to <c>{root}\App.exe</c>, so an app keeps its identity across
+    /// updates and its root launcher matches the versioned process it starts.
+    /// </summary>
+    private static string UnversionedPath(string path)
+    {
+        var normalized = NormalizePath(path);
+        return AppLauncher.TryParseVersioned(normalized, out var root, out var fileName)
+            ? Path.Combine(root, fileName) : normalized;
     }
 
     private static string NormalizePath(string path) =>

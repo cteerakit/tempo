@@ -156,7 +156,7 @@
                                Placement="{Binding Owner.Bar.FlyoutPlacement}" VerticalOffset="{Binding Owner.Bar.FlyoutOffset}"
                                IsOpen="{Binding IsPreviewOpen}">
                             <Popup.HorizontalOffset>
-                                <MultiBinding Converter="{StaticResource CenterOnTarget}" ConverterParameter="14">
+                                <MultiBinding Converter="{StaticResource CenterOnTarget}">
                                     <Binding ElementName="AppButton" Path="ActualWidth" />
                                     <Binding ElementName="PreviewPanel" Path="ActualWidth" />
                                 </MultiBinding>
