@@ -550,7 +550,7 @@
                                       ItemTemplate="{StaticResource AudioDeviceName}" SelectedItem="{Binding SelectedInput, Mode=TwoWay}" />
                         </DockPanel>
 
-                        <Button Style="{StaticResource FlyoutButton}" Margin="0,12,0,0" Command="{Binding OpenSoundSettingsCommand}">
+                        <Button Style="{StaticResource FlyoutListButton}" Margin="0,12,0,0" Command="{Binding OpenSoundSettingsCommand}">
                             <DockPanel>
                                 <TextBlock Style="{StaticResource Icon}" FontSize="13" Text="&#xE713;" Margin="0,0,10,0" />
                                 <TextBlock Text="Sound settings" />
@@ -686,28 +686,28 @@
                             </ItemsControl>
                         </ScrollViewer>
 
-                        <Button Style="{StaticResource FlyoutButton}" Command="{Binding ShowAvailableNetworksCommand}" Margin="0,4,0,0"
+                        <Button Style="{StaticResource FlyoutListButton}" Command="{Binding ShowAvailableNetworksCommand}" Margin="0,4,0,0"
                                 Visibility="{Binding HasWifi, Converter={StaticResource ShowIf}}">
                             <DockPanel>
                                 <TextBlock Style="{StaticResource Icon}" FontSize="13" Text="&#xE701;" Margin="0,0,10,0" />
                                 <TextBlock Text="Available Wi-Fi networks" />
                             </DockPanel>
                         </Button>
-                        <Button Style="{StaticResource FlyoutButton}" Command="{Binding OpenWifiSettingsCommand}"
+                        <Button Style="{StaticResource FlyoutListButton}" Command="{Binding OpenWifiSettingsCommand}"
                                 Visibility="{Binding HasWifi, Converter={StaticResource ShowIf}}">
                             <DockPanel>
                                 <TextBlock Style="{StaticResource Icon}" FontSize="13" Text="&#xE713;" Margin="0,0,10,0" />
                                 <TextBlock Text="Wi-Fi settings" />
                             </DockPanel>
                         </Button>
-                        <Button Style="{StaticResource FlyoutButton}" Command="{Binding OpenEthernetSettingsCommand}"
+                        <Button Style="{StaticResource FlyoutListButton}" Command="{Binding OpenEthernetSettingsCommand}"
                                 Visibility="{Binding HasEthernet, Converter={StaticResource ShowIf}}">
                             <DockPanel>
                                 <TextBlock Style="{StaticResource Icon}" FontSize="13" Text="&#xE839;" Margin="0,0,10,0" />
                                 <TextBlock Text="Ethernet settings" />
                             </DockPanel>
                         </Button>
-                        <Button Style="{StaticResource FlyoutButton}" Command="{Binding OpenNetworkSettingsCommand}">
+                        <Button Style="{StaticResource FlyoutListButton}" Command="{Binding OpenNetworkSettingsCommand}">
                             <DockPanel>
                                 <TextBlock Style="{StaticResource Icon}" FontSize="13" Text="&#xE968;" Margin="0,0,10,0" />
                                 <TextBlock Text="Advanced network settings" />
@@ -802,14 +802,16 @@
         <Grid>
             <ToggleButton x:Name="Toggle" Style="{StaticResource WidgetButton}" IsChecked="{Binding IsFlyoutOpen}"
                           ToolTip="Show hidden icons" AutomationProperties.Name="Show hidden icons">
-                <TextBlock Style="{StaticResource Icon}" FontSize="{Binding Bar.GlyphSize}" Text="&#xE70E;" />
+                <TextBlock Style="{StaticResource FlipChevron}" FontSize="{Binding Bar.GlyphSize}" Text="&#xE70E;" />
             </ToggleButton>
             <Popup Style="{StaticResource WidgetFlyout}" PlacementTarget="{Binding ElementName=Toggle}" IsOpen="{Binding IsFlyoutOpen}">
-                <Border Style="{StaticResource FlyoutPanel}" Width="276">
+                <Border Style="{StaticResource FlyoutPanel}" MaxWidth="276">
                     <StackPanel>
-                        <TextBlock Text="Notification icons" Style="{StaticResource Heading}" Margin="0,0,0,12" />
+                        <!-- Only stands in when there are no icons to show. -->
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasItems, ElementName=TrayIconList, Converter={StaticResource HideIf}}" />
                         <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsControl ItemsSource="{Binding Icons}">
+                            <ItemsControl x:Name="TrayIconList" ItemsSource="{Binding Icons}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>

@@ -416,7 +416,10 @@ internal partial class BarWindow : Window
 
         // Shape of the bar's surface.
         Root.CornerRadius = new CornerRadius(radius);
-        Root.BorderThickness = pill ? new Thickness(1)
+        // The tint isn't painted under the outline, so the blurred wallpaper shows through it. That reads as a soft
+        // highlight on dark themes but as a black line around a light bar, which goes without.
+        Root.BorderThickness = !_services.Theme.Current.IsDark ? new Thickness(0)
+            : pill ? new Thickness(1)
             : bar.Edge == BarEdge.Bottom ? new Thickness(0, 1, 0, 0) : new Thickness(0, 0, 0, 1);
         LeftColumn.Width = RightColumn.Width = pill ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         CenterZone.Margin = pill ? new Thickness(6, 0, 6, 0) : new Thickness(0);

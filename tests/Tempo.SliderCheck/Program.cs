@@ -139,6 +139,24 @@ internal static partial class Program
                 directory.Delete(true);
             }
         }
+        if (args.Contains("--bar-outline"))
+        {
+            try { return CheckBarOutline(assembly, services, settings, id => { appearance.ThemeId = id; Apply(); }); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
+        if (args.Contains("--hidden-icons"))
+        {
+            try { return CheckHiddenIconsPanel(app, assembly, services, args); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
         if (args.Contains("--tray"))
         {
             try { return CheckTray(app, assembly, services); }
