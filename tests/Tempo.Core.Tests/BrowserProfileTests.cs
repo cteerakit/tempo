@@ -9,8 +9,32 @@ public class BrowserProfileTests
     [InlineData(@"C:\User Data\Default\Web Applications\_crx_abc\Shortcuts Menu Icons\0.ico", @"C:\User Data\Default")]
     [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", null)]
     [InlineData("Gmail.ico", null)]
-    public void WebAppIcon_IdentifiesItsProfile(string icon, string? expected) =>
-        Assert.Equal(expected, BrowserProfile.DirectoryFromWebAppIcon(icon));
+    public void WebAppIcon_IdentifiesItsProfileAndApp(string icon, string? expected) =>
+        Assert.Equal(expected is null ? null : (expected, "_crx_abc"), BrowserProfile.LocateWebApp(icon));
+
+    [Theory]
+    [InlineData(@"Profile 5\Web Applications\_crx_abc\Gmail.ico", true)]
+    [InlineData(@"Profile 5\Web Applications\_crx_other\Other.ico", false)]
+    [InlineData(@"Profile 5\Web Applications\Manifest Resources\abc\Icons\32.png", false)]
+    [InlineData(@"Profile 5\Web Applications\_crx_abc\leftover.tmp", false)]
+    public void WebApp_IsDuplicatedOnlyWhenInstalledInAnotherProfile(string otherFile, bool expected)
+    {
+        var userData = Directory.CreateTempSubdirectory("tempo-profiles-").FullName;
+        try
+        {
+            foreach (var file in new[] { @"Default\Web Applications\_crx_abc\Gmail.ico", otherFile })
+            {
+                var path = Path.Combine(userData, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "");
+            }
+            Assert.Equal(expected, BrowserProfile.IsInstalledInAnotherProfile(Path.Combine(userData, "Default"), "_crx_abc"));
+        }
+        finally
+        {
+            Directory.Delete(userData, recursive: true);
+        }
+    }
 
     [Theory]
     [InlineData("""{"is_using_default_avatar":true,"gaia_picture_file_name":"Picture.png"}""", "Picture.png")]

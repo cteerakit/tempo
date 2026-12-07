@@ -178,8 +178,40 @@ internal static partial class Program
             networkToggle.IsChecked = true;
             Pump();
             var networkPopup = Descendants<Popup>(host).First(p => p.IsOpen);
-            if (!Descendants<TextBlock>(networkPopup.Child).Any(t => t.Text == "Network"))
+            if (!Descendants<TextBlock>(networkPopup.Child).Any(t => t.Text == "Advanced network settings"))
                 throw new Exception("Network panel did not open.");
+            bool DetailsShown() => Descendants<TextBlock>(networkPopup.Child).Any(t => t.Text == "MAC" && t.IsVisible);
+            ToggleButton? AdapterHeader() => Descendants<ToggleButton>(networkPopup.Child)
+                .FirstOrDefault(t => t.IsEnabled && AutomationProperties.GetName(t).EndsWith(" details"));
+            void Snapshot(string name)
+            {
+                var at = Array.IndexOf(args, "--screenshots");
+                if (at < 0) return;
+                var panel = (FrameworkElement)networkPopup.Child;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(panel.ActualWidth + 28) * 2, (int)(panel.ActualHeight + 28) * 2,
+                    192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(panel);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                using var file = System.IO.File.Create(System.IO.Path.Combine(args[at + 1], name));
+                encoder.Save(file);
+            }
+            for (var i = 0; i < 20; i++) { Pump(); Thread.Sleep(50); }
+            Snapshot("network-collapsed.png");
+            if (DetailsShown()) throw new Exception("Adapter details are not collapsed by default.");
+            if (AdapterHeader() is { } header)
+            {
+                header.IsChecked = true;
+                for (var i = 0; i < 30; i++) { Pump(); Thread.Sleep(50); }
+                Snapshot("network-expanded.png");
+                if (!DetailsShown()) throw new Exception("Expanding an adapter did not show its details.");
+                networkToggle.IsChecked = false;
+                Pump();
+                networkToggle.IsChecked = true;
+                Pump();
+                if (DetailsShown()) throw new Exception("Reopening the network panel did not collapse adapter details.");
+            }
+            else Console.WriteLine("SKIP: no connected adapter to expand.");
             var clockType = clock.GetType();
             clockType.GetProperty("IsFlyoutOpen")!.SetValue(clock, true);
             Pump();

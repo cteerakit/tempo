@@ -95,7 +95,10 @@ internal sealed partial class NetworkWidget(WidgetContext context, NetworkSettin
 
     protected override void OnFlyoutOpenChanged(bool isOpen)
     {
-        if (isOpen) Refresh();
+        if (!isOpen) return;
+        // Addresses and the like are only for the occasional lookup, so every visit starts from the simple view.
+        foreach (var item in Adapters) item.IsExpanded = false;
+        Refresh();
     }
 
     partial void OnIsWifiOnChanged(bool value)
@@ -303,6 +306,7 @@ internal sealed partial class NetworkWidget(WidgetContext context, NetworkSettin
             item.State = item.IsWifi ? (HasWifiRadio && !IsWifiOn ? "Turned off" : "Not connected") : "Cable unplugged";
             item.StatusLine = item.State;
             item.Details = [];
+            item.IsExpanded = false;
             item.Activity = "";
             item.ResetThroughput();
             return;
@@ -506,6 +510,10 @@ internal sealed partial class NetworkAdapterItem(string id, bool isWifi) : Obser
 
     [ObservableProperty]
     public partial string Activity { get; set; } = "";
+
+    /// <summary>Whether the card shows <see cref="Details"/> and <see cref="Activity"/> below its header.</summary>
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; }
 
     public void ResetThroughput()
     {

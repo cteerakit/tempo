@@ -5,18 +5,37 @@ namespace Tempo.Core.Shell;
 /// <summary>Finds which browser profile an installed web app belongs to, and the avatar that profile uses.</summary>
 public static class BrowserProfile
 {
+    private const string WebAppsFolder = "Web Applications";
+
     /// <summary>
-    /// The profile folder owning a web app icon. Chromium browsers store these icons at
+    /// The profile folder owning a web app icon, and the app's folder name, which is the same in every profile. Chromium browsers store these icons at
     /// <c>{User Data}\{Profile}\Web Applications\_crx_{id}\{Name}.ico</c>.
     /// </summary>
-    public static string? DirectoryFromWebAppIcon(string iconPath)
+    public static (string ProfileDirectory, string AppFolder)? LocateWebApp(string iconPath)
     {
+        var appFolder = "";
         for (var folder = Path.GetDirectoryName(iconPath); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
         {
-            if (Path.GetFileName(folder).Equals("Web Applications", StringComparison.OrdinalIgnoreCase))
-                return Path.GetDirectoryName(folder);
+            var name = Path.GetFileName(folder);
+            if (name.Equals(WebAppsFolder, StringComparison.OrdinalIgnoreCase))
+                return appFolder.Length > 0 && Path.GetDirectoryName(folder) is { } profile ? (profile, appFolder) : null;
+            appFolder = name;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Whether another profile of the same browser has this web app installed. Apps that are only synced to a
+    /// profile have no icon file there, so they don't count.
+    /// </summary>
+    public static bool IsInstalledInAnotherProfile(string profileDirectory, string appFolder)
+    {
+        if (Path.GetDirectoryName(profileDirectory) is not { } userData || !Directory.Exists(userData))
+            return false;
+        return Directory.EnumerateDirectories(userData)
+            .Where(other => !Path.GetFileName(other).Equals(Path.GetFileName(profileDirectory), StringComparison.OrdinalIgnoreCase))
+            .Select(other => Path.Combine(other, WebAppsFolder, appFolder))
+            .Any(app => Directory.Exists(app) && Directory.EnumerateFiles(app, "*.ico").Any());
     }
 
     /// <summary>

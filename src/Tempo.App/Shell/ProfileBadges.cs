@@ -10,23 +10,26 @@ using Tempo.Core.Shell;
 namespace Tempo.App.Shell;
 
 /// <summary>
-/// Badges web app icons with their browser profile's avatar. The browser sends that badge only to the Windows
-/// taskbar, so without this the same web app installed in two profiles looks identical.
+/// Badges web app icons with their browser profile's avatar when the same app is installed in more than one profile.
+/// The browser sends its own badge only to the Windows taskbar, so without this those apps look identical.
 /// </summary>
 internal static class ProfileBadges
 {
     private sealed record Avatar(DateTime CheckedAt, string? Path, long Modified, BitmapSource? Image);
+    private sealed record Duplicate(DateTime CheckedAt, bool Exists);
     private sealed record Badged(BitmapSource Avatar, ImageSource Image);
 
     private static readonly TimeSpan RecheckAfter = TimeSpan.FromSeconds(30);
-    private static readonly Dictionary<string, string> ProfileDirectories = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, (string ProfileDirectory, string AppFolder)> WebApps = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Duplicate> Duplicates = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, Avatar> Avatars = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConditionalWeakTable<ImageSource, Badged> Results = [];
 
     /// <summary>Returns <paramref name="icon"/> with the avatar added, or unchanged when there is none to show.</summary>
     public static ImageSource Apply(ImageSource icon, string aumid, nint hwnd, int sizePx)
     {
-        if (FindProfileDirectory(aumid, hwnd) is not { } directory || GetAvatar(directory) is not { } avatar)
+        if (FindWebApp(aumid, hwnd) is not { } app || !HasDuplicate(app.ProfileDirectory, app.AppFolder)
+            || GetAvatar(app.ProfileDirectory) is not { } avatar)
             return icon;
         // Reusing the image keeps frequent refreshes from redrawing the button.
         if (Results.TryGetValue(icon, out var cached) && cached.Avatar == avatar)
@@ -36,19 +39,40 @@ internal static class ProfileBadges
         return image;
     }
 
-    private static string? FindProfileDirectory(string aumid, nint hwnd)
+    private static (string ProfileDirectory, string AppFolder)? FindWebApp(string aumid, nint hwnd)
     {
-        if (ProfileDirectories.TryGetValue(aumid, out var known))
+        if (WebApps.TryGetValue(aumid, out var known))
             return known;
         var shortcut = PinnedApps.FindWebAppShortcut(aumid);
-        var directory = FromResource(shortcut is null ? null : PinnedApps.ReadShortcutIconResource(shortcut))
-                        ?? FromResource(hwnd == 0 ? null : WindowTracker.ReadWindowProperty(hwnd, PROPERTYKEY.AppUserModel_RelaunchIconResource));
-        if (directory is not null)
-            ProfileDirectories[aumid] = directory;
-        return directory;
+        var app = FromResource(shortcut is null ? null : PinnedApps.ReadShortcutIconResource(shortcut))
+                  ?? FromResource(hwnd == 0 ? null : WindowTracker.ReadWindowProperty(hwnd, PROPERTYKEY.AppUserModel_RelaunchIconResource));
+        if (app is { } found)
+            WebApps[aumid] = found;
+        return app;
 
-        static string? FromResource(string? resource) =>
-            IconResource.TryParse(resource, out var icon) ? BrowserProfile.DirectoryFromWebAppIcon(icon.Path) : null;
+        static (string, string)? FromResource(string? resource) =>
+            IconResource.TryParse(resource, out var icon) ? BrowserProfile.LocateWebApp(icon.Path) : null;
+    }
+
+    private static bool HasDuplicate(string profileDirectory, string appFolder)
+    {
+        var key = Path.Combine(profileDirectory, appFolder);
+        Duplicates.TryGetValue(key, out var previous);
+        if (previous is not null && DateTime.UtcNow - previous.CheckedAt < RecheckAfter)
+            return previous.Exists;
+
+        bool exists;
+        try
+        {
+            exists = BrowserProfile.IsInstalledInAnotherProfile(profileDirectory, appFolder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The browser may be changing its folders; keep what was shown and look again later.
+            exists = previous?.Exists ?? false;
+        }
+        Duplicates[key] = new Duplicate(DateTime.UtcNow, exists);
+        return exists;
     }
 
     private static BitmapSource? GetAvatar(string directory)
