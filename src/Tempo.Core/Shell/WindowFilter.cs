@@ -1,3 +1,5 @@
+using System.Drawing;
+
 namespace Tempo.Core.Shell;
 
 /// <summary>The facts about a top-level window needed to decide whether it belongs on a taskbar.</summary>
@@ -16,6 +18,8 @@ public static class WindowFilter
     public const long WS_EX_TOOLWINDOW = 0x00000080;
     public const long WS_EX_APPWINDOW = 0x00040000;
     public const long WS_EX_NOACTIVATE = 0x08000000;
+
+    public const long WS_EX_TRANSPARENT = 0x00000020;
 
     private static readonly HashSet<string> ShellClasses = new(StringComparer.Ordinal)
     {
@@ -46,6 +50,25 @@ public static class WindowFilter
         if ((w.ExStyle & WS_EX_NOACTIVATE) != 0)
             return false;
         return !w.HasOwner;
+    }
+
+    /// <summary>
+    /// Whether a window is an app filling <paramref name="monitor"/>, as opposed to a desktop overlay (docks,
+    /// click-through layers) or a merely maximized window. Untitled and owned windows count: games and slide shows use them.
+    /// </summary>
+    public static bool IsFullscreenApp(in WindowCandidate w, Rectangle bounds, bool isMaximized, Rectangle monitor)
+    {
+        if (!w.IsVisible || w.IsCloaked || w.IsOwnProcess || ShellClasses.Contains(w.ClassName))
+            return false;
+        if ((w.ExStyle & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)) != 0)
+            return false;
+        if ((w.ExStyle & WS_EX_NOACTIVATE) != 0 && (w.ExStyle & WS_EX_APPWINDOW) == 0)
+            return false;
+        if (!bounds.Contains(monitor))
+            return false;
+
+        // With no reserved space a maximized window covers the monitor too, but its frame hangs over the edges.
+        return !(isMaximized && bounds.Left < monitor.Left && bounds.Top < monitor.Top);
     }
 }
 

@@ -31,6 +31,8 @@ internal partial class BarWindow : Window
     private AppBarService? _appBar;
     private bool _placementQueued;
     private bool _hiddenForFullscreen;
+    private bool _shellReportsFullscreen;
+    private readonly DispatcherTimer _fullscreenCheck = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _placementDeferred;
 
     public BarWindow(AppServices services) : this(services, null) { }
@@ -51,6 +53,7 @@ internal partial class BarWindow : Window
             if (!IsVisible) _glass?.Hide();
             else QueuePlacement();
         };
+        _fullscreenCheck.Tick += (_, _) => UpdateFullscreen();
         Closed += OnClosed;
     }
 
@@ -470,7 +473,20 @@ internal partial class BarWindow : Window
 
     private void OnFullscreenChanged(bool fullscreen)
     {
-        if (!Settings.Behavior.HideOnFullscreen && !_hiddenForFullscreen)
+        _shellReportsFullscreen = fullscreen;
+        // The shell may not notify again if a real full-screen app opens or closes while an overlay keeps its
+        // report active, so keep checking until the report ends.
+        _fullscreenCheck.IsEnabled = fullscreen;
+        UpdateFullscreen();
+        if (fullscreen && Settings.Behavior.HideOnFullscreen && !_hiddenForFullscreen)
+            Log.Info("Ignoring the shell's full-screen report: no app fills the bar's monitor.");
+    }
+
+    private void UpdateFullscreen()
+    {
+        var fullscreen = _shellReportsFullscreen && Settings.Behavior.HideOnFullscreen
+            && FullscreenDetector.IsAppFullscreen(Monitors.Find(_monitor ?? Settings.Bar.Monitor).Bounds);
+        if (fullscreen == _hiddenForFullscreen)
             return;
 
         _hiddenForFullscreen = fullscreen;
@@ -538,6 +554,7 @@ internal partial class BarWindow : Window
         _services.Theme.Changed -= ApplyTheme;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         InputManager.Current.PostProcessInput -= OnPostProcessInput;
+        _fullscreenCheck.Stop();
         _glass?.Dispose();
         _hwnd = 0;
         _viewModel.Dispose();

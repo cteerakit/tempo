@@ -302,6 +302,9 @@ internal static class NativeMethods
     public static extern bool IsWindowVisible(nint hWnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsZoomed(nint hWnd);
+
+    [DllImport("user32.dll")]
     public static extern bool IsWindow(nint hWnd);
 
     [DllImport("user32.dll")]

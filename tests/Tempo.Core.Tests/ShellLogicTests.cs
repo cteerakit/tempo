@@ -1,3 +1,4 @@
+using System.Drawing;
 using Tempo.Core.Diagnostics;
 using Tempo.Core.Shell;
 using static Tempo.Core.Shell.WindowFilter;
@@ -45,6 +46,32 @@ public class ShellLogicTests
     [InlineData(0x080C0080)] // Raycast's visible background helper window.
     public void HidesToolWindowsEvenWithAppWindowStyle(long exStyle) =>
         Assert.False(ShouldShow(Normal("Raycast") with { ExStyle = exStyle }));
+
+    private static readonly Rectangle Monitor = new(1920, 0, 2560, 1440);
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(WS_EX_APPWINDOW | WS_EX_NOACTIVATE, true)]
+    [InlineData(WS_EX_TOOLWINDOW, false)]
+    [InlineData(WS_EX_NOACTIVATE, false)]
+    [InlineData(WS_EX_TRANSPARENT, false)]
+    public void FullscreenIgnoresOverlays(long exStyle, bool expected) =>
+        Assert.Equal(expected, IsFullscreenApp(Normal(title: "") with { ExStyle = exStyle }, Monitor, false, Monitor));
+
+    [Fact]
+    public void FullscreenMustFillTheMonitor()
+    {
+        Assert.False(IsFullscreenApp(Normal(), new(3800, 400, 680, 640), false, Monitor));
+        Assert.False(IsFullscreenApp(Normal(), new(0, 0, 1920, 1080), false, Monitor));
+        Assert.False(IsFullscreenApp(Normal() with { ClassName = "WorkerW" }, Monitor, false, Monitor));
+    }
+
+    [Fact]
+    public void FullscreenExcludesMaximizedWindowsHangingOverTheEdges()
+    {
+        Assert.False(IsFullscreenApp(Normal(), Rectangle.Inflate(Monitor, 8, 8), true, Monitor));
+        Assert.True(IsFullscreenApp(Normal(), Monitor, true, Monitor));
+    }
 
     [Fact]
     public void GroupKey_PrefersAumidThenExeThenHwnd()
