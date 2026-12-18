@@ -93,8 +93,14 @@ public partial class WidgetTemplates : ResourceDictionary
         _pressPoint = e.GetPosition((IInputElement)sender);
         _dragging = false;
         var host = (ItemsControl)sender;
-        if (_pressed is not null && host.ItemContainerGenerator.ContainerFromItem(_pressed) is FrameworkElement container)
+        if (_pressed is null)
+            return;
+        // Presses in an app's preview also arrive here, but they aren't on the icon.
+        if (host.ItemContainerGenerator.ContainerFromItem(_pressed) is FrameworkElement container
+            && container.IsAncestorOf((DependencyObject)e.OriginalSource))
             _pressOffset = e.GetPosition(container).X;
+        else
+            _pressed = null;
     }
 
     private void Apps_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -110,15 +116,29 @@ public partial class WidgetTemplates : ResourceDictionary
         }
         var host = (ItemsControl)sender;
         var position = e.GetPosition(host);
+        var screen = host.PointToScreen(position);
+        var leftBar = IconDrag.HasGroups && (position.Y < 0 || position.Y > host.ActualHeight);
 
         if (!_dragging)
         {
-            if (Math.Abs(position.X - _pressPoint.X) < SystemParameters.MinimumHorizontalDragDistance)
+            if (!leftBar && Math.Abs(position.X - _pressPoint.X) < SystemParameters.MinimumHorizontalDragDistance)
                 return;
             _dragging = true;
             _pressed.Owner.BeginReorder(_pressed);
             host.CaptureMouse();
         }
+
+        // On its way to a group: the icon leaves its slot and follows the pointer freely.
+        var overGroup = IconDrag.FindZone(screen)?.DataContext as GroupWidget;
+        if (leftBar || overGroup is not null)
+        {
+            if (_draggedContainer is { RenderTransform: TranslateTransform { X: not 0, HasAnimatedProperties: false } moved })
+                AppsPanel.Settle(moved);
+            IconDrag.Show(screen, _pressed.Icon, _pressed.Owner.Bar.IconSize, overGroup);
+            e.Handled = true;
+            return;
+        }
+        IconDrag.Hide();
 
         // Target slot = how many other buttons' centres lie left of the pointer.
         var target = 0;
@@ -156,12 +176,17 @@ public partial class WidgetTemplates : ResourceDictionary
 
     private void Apps_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        var host = (ItemsControl)sender;
+        var dropped = _dragging ? _pressed : null;
+        var screen = host.PointToScreen(e.GetPosition(host));
         if (_dragging)
         {
             e.Handled = true; // not a click
-            ((ItemsControl)sender).ReleaseMouseCapture();
+            host.ReleaseMouseCapture();
         }
         FinishDrag();
+        if (dropped is not null && IconDrag.FindZone(screen) is { } zone)
+            DropAppInGroup(dropped, zone, screen);
     }
 
     private void Apps_LostMouseCapture(object sender, MouseEventArgs e)
@@ -172,6 +197,8 @@ public partial class WidgetTemplates : ResourceDictionary
 
     private void FinishDrag()
     {
+        if (_dragging)
+            IconDrag.Hide();
         if (_draggedContainer is { } container)
         {
             if (container.RenderTransform is TranslateTransform transform)

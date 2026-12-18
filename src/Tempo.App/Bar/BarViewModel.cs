@@ -22,16 +22,22 @@ internal sealed class BarViewModel(AppServices services) : IDisposable
     public void Reconcile(LayoutSettings layout)
     {
         var next = new Dictionary<string, WidgetViewModelBase>();
+        foreach (var (_, instance) in layout.EnumerateAll())
+            if (Resolve(instance) is { } widget)
+                next[instance.InstanceId] = widget;
+
+        // Groups placed among the pinned apps are drawn by that Apps widget instead of their zone.
+        var docked = new HashSet<WidgetViewModelBase>();
+        foreach (var apps in next.Values.OfType<AppsWidget>())
+            apps.SetGroups([.. (apps.Settings.Groups ?? []).Select(id => next.GetValueOrDefault(id)).OfType<GroupWidget>().Where(docked.Add)]);
+
         foreach (var zone in Enum.GetValues<WidgetZone>())
         {
             var desired = new List<WidgetViewModelBase>();
             foreach (var instance in layout.GetZone(zone))
             {
-                if (Resolve(instance) is { } widget)
-                {
-                    next[instance.InstanceId] = widget;
+                if (next.TryGetValue(instance.InstanceId, out var widget) && !docked.Contains(widget))
                     desired.Add(widget);
-                }
             }
             Apply(GetZone(zone), desired);
         }
@@ -46,10 +52,16 @@ internal sealed class BarViewModel(AppServices services) : IDisposable
 
     public void PreviewMove(WidgetViewModelBase widget, WidgetZone zone, int index)
     {
+        if (widget is GroupWidget group)
+            foreach (var apps in _live.Values.OfType<AppsWidget>())
+                apps.RemoveGroupPreview(group);
         var source = Enum.GetValues<WidgetZone>().Select(GetZone).FirstOrDefault(items => items.Contains(widget));
-        if (source is null)
-            return;
         var target = GetZone(zone);
+        if (source is null)
+        {
+            target.Insert(Math.Clamp(index, 0, target.Count), widget);
+            return;
+        }
         var from = source.IndexOf(widget);
         if (source == target)
         {
@@ -64,6 +76,27 @@ internal sealed class BarViewModel(AppServices services) : IDisposable
             source.Remove(widget);
             target.Insert(Math.Clamp(index, 0, target.Count), widget);
         }
+    }
+
+    /// <summary>Shows a dragged group among an Apps widget's pinned icons.</summary>
+    public AppEntry PreviewDock(GroupWidget group, AppsWidget target, int index)
+    {
+        foreach (var zone in Enum.GetValues<WidgetZone>())
+            GetZone(zone).Remove(group);
+        foreach (var apps in _live.Values.OfType<AppsWidget>())
+            if (apps != target)
+                apps.RemoveGroupPreview(group);
+        return target.PreviewGroup(group, index);
+    }
+
+    /// <summary>Saves where a dragged group was dropped: in an Apps widget, or on its own when that is null.</summary>
+    public void CommitDock(GroupWidget group, AppsWidget? target)
+    {
+        // Saving reconciles, which would drop the preview, so the new place is saved first.
+        target?.DockGroup(group);
+        foreach (var apps in _live.Values.OfType<AppsWidget>().ToList())
+            if (apps != target)
+                apps.UndockGroup(group.InstanceId);
     }
 
     private WidgetViewModelBase? Resolve(WidgetInstance instance)

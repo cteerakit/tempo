@@ -14,8 +14,8 @@ internal sealed partial class HiddenIconsWidget(WidgetContext context) : WidgetV
     {
         try
         {
-            var area = Services.TrayIcons.GetArea();
-            Icons = area.AllIcons;
+            Services.TrayIcons.GetArea();
+            Icons = Services.TrayIcons.AppIcons!;
             OnPropertyChanged(nameof(Icons));
             void UpdateStatus() => Status = Icons.IsEmpty
                 ? "No notification icons are available."

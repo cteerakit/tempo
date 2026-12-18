@@ -102,6 +102,19 @@ internal sealed class WidgetDescriptor
 
     public JsonObject WriteSettings(object settings) =>
         JsonSerializer.SerializeToNode(settings, SettingsType, WidgetJson.Options) as JsonObject ?? [];
+
+    /// <summary>
+    /// Writes settings edited in an options window. Collections (pins, a group's apps) aren't editable there and may
+    /// have changed on the bar since the window opened, so they keep their current values.
+    /// </summary>
+    public JsonObject WriteEditedSettings(object settings, JsonObject current)
+    {
+        var result = WriteSettings(settings);
+        foreach (var name in result.Where(p => p.Value is JsonArray or JsonObject).Select(p => p.Key).ToList())
+            if (current[name] is { } value)
+                result[name] = value.DeepClone();
+        return result;
+    }
 }
 
 internal sealed class WidgetRegistry
@@ -146,11 +159,14 @@ internal abstract partial class WidgetViewModelBase(WidgetContext context) : Obs
     partial void OnIsFlyoutOpenChanged(bool value)
     {
         if (value)
-            OutsideClickWatcher.RegisterFlyout(this, () => IsFlyoutOpen = false);
+            OutsideClickWatcher.RegisterFlyout(this, () => IsFlyoutOpen = false, StaysOpenDuringDrag);
         else
             OutsideClickWatcher.Unregister(this);
         OnFlyoutOpenChanged(value);
     }
+
+    /// <summary>Whether a press outside the flyout only closes it once released there, so things can be dragged in.</summary>
+    protected virtual bool StaysOpenDuringDrag => false;
 
     protected virtual void OnFlyoutOpenChanged(bool isOpen)
     {

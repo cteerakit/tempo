@@ -1,5 +1,7 @@
 using ManagedShell.WindowsTray;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Windows.Data;
 using System.Windows.Threading;
 using static Tempo.App.Interop.NativeMethods;
 
@@ -26,6 +28,24 @@ internal sealed class TrayIconService : IDisposable
                 LinkTaskband(_area.Handle);
         };
     }
+
+    /// <summary>App icons, as in Windows' own overflow flyout. Shared by every Hidden icons widget.</summary>
+    public ICollectionView? AppIcons { get; private set; }
+
+    /// <summary>Windows' own network, volume and battery icons, which open quick settings.</summary>
+    public ICollectionView? QuickSettingsIcons { get; private set; }
+
+    private static bool IsQuickSettingsIcon(NotifyIcon icon) =>
+        icon.GUID == new Guid(NotificationArea.NETWORK_GUID)
+        || icon.GUID == new Guid(NotificationArea.VOLUME_GUID)
+        || icon.GUID == new Guid(NotificationArea.POWER_GUID);
+
+    private static ListCollectionView CreateView(NotificationArea area, bool quickSettings) => new(area.TrayIcons)
+    {
+        Filter = item => item is NotifyIcon { IsHidden: false } icon && IsQuickSettingsIcon(icon) == quickSettings,
+        LiveFilteringProperties = { nameof(NotifyIcon.IsHidden) },
+        IsLiveFiltering = true,
+    };
 
     private const string TaskbandProperty = "TaskbandHWND";
 
@@ -71,7 +91,6 @@ internal sealed class TrayIconService : IDisposable
         if (_area.IsFailed || _area.Handle == 0)
         {
             _listener.Dispose();
-            _appBars.Dispose();
             _appBars = null;
             _area = null;
             _listener = null;
@@ -84,6 +103,8 @@ internal sealed class TrayIconService : IDisposable
             throw new InvalidOperationException("The notification icon listener could not be attached.");
         }
         LinkTaskband(_area.Handle);
+        AppIcons = CreateView(_area, quickSettings: false);
+        QuickSettingsIcons = CreateView(_area, quickSettings: true);
         _cleanup.Start();
         _users = 1;
         return _area;
@@ -117,6 +138,18 @@ internal sealed class TrayIconService : IDisposable
                         return 1;
                     }
                 }
+                // Windows Security answers TaskbarCreated by modifying its icon without a callback message,
+                // and only adds it again (with the callback) if that fails. ManagedShell passes the modify
+                // on to Explorer, which knows the icon and reports success, leaving one here that ignores
+                // clicks. Report the failure ourselves so the owner registers the icon in full.
+                else if (tray.dwMessage == 1
+                    && (tray.nid.uFlags & ManagedShell.Interop.NativeMethods.NIF.MESSAGE) == 0
+                    && !_area.TrayIcons.Any(icon => (icon.HWnd == tray.nid.hWnd && icon.UID == tray.nid.uID)
+                        || (tray.nid.guidItem != Guid.Empty && icon.GUID == tray.nid.guidItem)))
+                {
+                    DefSubclassProc(hwnd, message, wParam, lParam);
+                    return 0;
+                }
             }
         }
         return DefSubclassProc(hwnd, message, wParam, lParam);
@@ -128,10 +161,13 @@ internal sealed class TrayIconService : IDisposable
         if (_area is not null && _subclass is not null)
             RemoveWindowSubclass(_area.Handle, _subclass, 1);
         _area?.Dispose();
-        _appBars?.Dispose();
+        // Not disposed: that only resets the work area for apps that replace Explorer, and it throws here
+        // because it needs Windows Forms, which Tempo doesn't ship.
         _appBars = null;
         _area?.TrayIcons.Clear();
         _area = null;
+        AppIcons = null;
+        QuickSettingsIcons = null;
         _listener = null;
         _subclass = null;
         _users = 0;

@@ -31,6 +31,9 @@ internal sealed class AppsSettings
 
     /// <summary>Button order from drag-and-drop, as group keys; unlisted apps go after these.</summary>
     public List<string> Order { get; set; } = [];
+
+    /// <summary>Instance ids of the Group widgets shown among the pinned apps. Their place is in <see cref="Order"/>.</summary>
+    public List<string> Groups { get; set; } = [];
 }
 
 internal sealed class AppPinSet
@@ -57,7 +60,7 @@ internal sealed partial class AppWindowItem(nint hwnd) : ObservableObject
     public partial ImageSource? Icon { get; set; }
 }
 
-internal sealed partial class AppEntry(string key, AppsWidget owner) : ObservableObject
+internal partial class AppEntry(string key, AppsWidget owner) : ObservableObject
 {
     public string Key { get; } = key;
 
@@ -115,13 +118,23 @@ internal sealed partial class AppEntry(string key, AppsWidget owner) : Observabl
     [ObservableProperty]
     public partial bool ShowSeparatorBefore { get; set; }
 
-    public bool IsPinned => Pin is not null;
+    public virtual bool IsPinned => Pin is not null;
 
     /// <summary>What to start for "launch" and "new window": the pin, else the running app's identity.</summary>
     public string? LaunchTarget { get; set; }
 
     /// <summary>What "Pin to Tempo" stores for an unpinned running app.</summary>
     public string? PinTarget { get; set; }
+}
+
+/// <summary>The place of a Group widget among the pinned apps.</summary>
+internal sealed class GroupSlot(GroupWidget group, AppsWidget owner) : AppEntry(KeyOf(group), owner)
+{
+    public GroupWidget Group { get; } = group;
+
+    public override bool IsPinned => true;
+
+    public static string KeyOf(GroupWidget group) => "group:" + group.InstanceId;
 }
 
 /// <summary>Pinned apps plus running windows, grouped per app like the Windows taskbar.</summary>
@@ -135,6 +148,7 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
     private int _iconPixels;
     private AppEntry? _dragged;
     private string? _dragSetId;
+    private readonly List<GroupWidget> _groups = [];
 
     public AppsSettings Settings { get; } = settings;
 
@@ -255,6 +269,15 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         Context.SaveSettings(Settings);
     }
 
+    /// <summary>Pins an icon dragged here from a group.</summary>
+    public void PinTarget(string target)
+    {
+        if (Pins.Contains(target, StringComparer.OrdinalIgnoreCase))
+            return;
+        Pins.Add(target);
+        Context.SaveSettings(Settings);
+    }
+
     [RelayCommand]
     private void Unpin(AppEntry entry)
     {
@@ -348,6 +371,73 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         }
     }
 
+    // ───────────── Groups among the pinned apps ─────────────
+
+    /// <summary>Shows exactly these groups, ending any preview made by <see cref="PreviewGroup"/>.</summary>
+    public void SetGroups(IReadOnlyList<GroupWidget> groups)
+    {
+        if (_dragged is GroupSlot slot)
+        {
+            slot.IsDragging = false;
+            _dragged = null;
+        }
+        else if (_groups.SequenceEqual(groups))
+        {
+            return;
+        }
+        _groups.Clear();
+        _groups.AddRange(groups);
+        Refresh();
+    }
+
+    /// <summary>Shows a dragged group at an index among the entries other than itself, without saving.</summary>
+    public AppEntry PreviewGroup(GroupWidget group, int index)
+    {
+        var slot = Entries.OfType<GroupSlot>().FirstOrDefault(e => e.Group == group);
+        if (slot is null)
+        {
+            slot = new GroupSlot(group, this);
+            Entries.Insert(Entries.Count(e => e.IsPinned), slot);
+            if (!_groups.Contains(group))
+                _groups.Add(group);
+        }
+        if (_dragged != slot)
+            BeginReorder(slot);
+        MoveDragged(index);
+        UpdateSeparator();
+        return slot;
+    }
+
+    /// <summary>Hides a group that is being dragged somewhere else, without saving.</summary>
+    public void RemoveGroupPreview(GroupWidget group)
+    {
+        if (!_groups.Remove(group))
+            return;
+        if (_dragged is GroupSlot slot && slot.Group == group)
+        {
+            slot.IsDragging = false;
+            _dragged = null;
+        }
+        if (Entries.OfType<GroupSlot>().FirstOrDefault(e => e.Group == group) is { } entry)
+            Entries.Remove(entry);
+        UpdateSeparator();
+    }
+
+    /// <summary>Saves a previewed group where it is now.</summary>
+    public void DockGroup(GroupWidget group)
+    {
+        if (!Settings.Groups.Contains(group.InstanceId))
+            Settings.Groups.Add(group.InstanceId);
+        Order = AppOrdering.Merge(Entries.Select(e => e.Key), Order);
+        Context.SaveSettings(Settings);
+    }
+
+    public void UndockGroup(string instanceId)
+    {
+        if (Settings.Groups.Remove(instanceId))
+            Context.SaveSettings(Settings);
+    }
+
     private void Refresh()
     {
         if (_tracker is null || _dragged is not null)
@@ -377,6 +467,8 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         var groups = new List<(string Key, PinnedApp? Pin, List<TrackedWindow> Windows)>();
         foreach (var pin in pins)
             groups.Add(("pin:" + pin.Id.ToLowerInvariant(), pin, []));
+        foreach (var group in _groups)
+            groups.Add((GroupSlot.KeyOf(group), null, []));
 
         // 2. Running windows join their pin, or a group of their own.
         foreach (var window in windows)
@@ -395,18 +487,23 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
             groups[index].Windows.Add(window);
         }
 
-        Sync(AppOrdering.Apply(groups, g => g.Key, Order, g => g.Pin is not null), foreground);
+        Sync(AppOrdering.Apply(groups, g => g.Key, Order,
+            g => g.Pin is not null || _groups.Any(x => GroupSlot.KeyOf(x) == g.Key)), foreground);
     }
 
     private void Sync(List<(string Key, PinnedApp? Pin, List<TrackedWindow> Windows)> groups, nint foreground)
     {
+        // A group whose settings changed elsewhere comes back as a new widget with the same key.
+        foreach (var stale in Entries.OfType<GroupSlot>().Where(e => !_groups.Contains(e.Group)).ToList())
+            Entries.Remove(stale);
+
         var existing = Entries.ToDictionary(e => e.Key);
         for (var i = 0; i < groups.Count; i++)
         {
             var (key, pin, windows) = groups[i];
             if (!existing.TryGetValue(key, out var entry))
             {
-                entry = new AppEntry(key, this);
+                entry = _groups.Find(g => GroupSlot.KeyOf(g) == key) is { } group ? new GroupSlot(group, this) : new AppEntry(key, this);
                 Entries.Insert(i, entry);
             }
             else
@@ -415,7 +512,8 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
                 if (current != i)
                     Entries.Move(current, i);
             }
-            Update(entry, pin, windows, foreground);
+            if (entry is not GroupSlot)
+                Update(entry, pin, windows, foreground);
         }
         while (Entries.Count > groups.Count)
             Entries.RemoveAt(Entries.Count - 1);

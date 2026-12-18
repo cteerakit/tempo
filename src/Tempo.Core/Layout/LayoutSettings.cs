@@ -19,6 +19,7 @@ public static class WidgetTypes
 {
     public const string Start = "tempo.start";
     public const string Apps = "tempo.apps";
+    public const string Group = "tempo.group";
     public const string PinSetSwitcher = "tempo.pin-set-switcher";
     public const string Clock = "tempo.clock";
     public const string Pomodoro = "tempo.pomodoro";
@@ -30,6 +31,7 @@ public static class WidgetTypes
     public const string Network = "tempo.network";
     public const string Taskbar = "tempo.taskbar";
     public const string HiddenIcons = "tempo.hidden-icons";
+    public const string QuickSettings = "tempo.quick-settings";
     public const string Spacer = "tempo.spacer";
     public const string Separator = "tempo.separator";
 }

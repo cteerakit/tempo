@@ -30,6 +30,7 @@ internal sealed class BarGlass : IDisposable
     private readonly CompositionRoundedRectangleGeometry _shape;
     private readonly CompositionGeometricClip _clip;
     private readonly CompositionBackdropBrush _brush;
+    private bool _syncingZOrder;
 
     public BarGlass(nint hwnd)
     {
@@ -46,9 +47,10 @@ internal sealed class BarGlass : IDisposable
         _window = new HwndSource(new HwndSourceParameters("Tempo glass")
         {
             WindowStyle = unchecked((int)0x80000000), // WS_POPUP
-            ExtendedWindowStyle = WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            ExtendedWindowStyle = WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             Width = 1, Height = 1,
         });
+        _window.AddHook(WndProc);
         _window.RootVisual = new System.Windows.Media.DrawingVisual();
         _window.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
         WindowEffects.MakeToolbarWindow(_window.Handle);
@@ -81,11 +83,44 @@ internal sealed class BarGlass : IDisposable
             Hide();
             return;
         }
-        SetWindowPos(_window.Handle, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
-        ShowWindow(_window.Handle, SW_SHOWNA);
+        _syncingZOrder = true;
+        try
+        {
+            SetWindowPos(_bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            SetWindowPos(_window.Handle, _bar, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+        finally
+        {
+            _syncingZOrder = false;
+        }
+    }
 
-        SetWindowPos(_bar, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-        SetWindowPos(_window.Handle, _bar, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+    /// <summary>Keeps the glass surface directly behind the bar so it can never cover the bar's content.</summary>
+    public void KeepBehindBar()
+    {
+        if (_syncingZOrder || !IsWindowVisible(_window.Handle) || !IsWindowVisible(_bar))
+            return;
+        if (((long)GetWindowLongPtr(_bar, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+            return;
+        if (GetWindow(_bar, GW_HWNDNEXT) == _window.Handle)
+            return;
+
+        _syncingZOrder = true;
+        try
+        {
+            SetWindowPos(_window.Handle, _bar, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+        finally
+        {
+            _syncingZOrder = false;
+        }
+    }
+
+    private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (msg == WM_WINDOWPOSCHANGED)
+            KeepBehindBar();
+        return 0;
     }
 
     public void SetStrength(double strength) => _surface.Opacity = (float)(strength / 100);
@@ -94,6 +129,7 @@ internal sealed class BarGlass : IDisposable
 
     public void Dispose()
     {
+        _window.RemoveHook(WndProc);
         _target.Root = null;
         _surface.Dispose();
         _clip.Dispose();

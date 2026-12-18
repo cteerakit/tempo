@@ -22,11 +22,15 @@ internal static class OutsideClickWatcher
 
     private const int WH_MOUSE_LL = 14;
     private const int WM_LBUTTONDOWN = 0x0201, WM_RBUTTONDOWN = 0x0204, WM_MBUTTONDOWN = 0x0207, WM_XBUTTONDOWN = 0x020B;
+    private const int WM_LBUTTONUP = 0x0202;
     private const int WM_QUIT = 0x0012;
     private const uint GA_ROOT = 2;
 
     private static readonly Dictionary<object, Action> Open = [];
     private static readonly HashSet<object> Flyouts = [];
+    /// <summary>Flyouts that can be dragged into: a left press outside closes them when it's released, not before.</summary>
+    private static readonly HashSet<object> DropTargets = [];
+    private static bool _pressedOutside;
     private static readonly object Gate = new();
     private static Dispatcher? _dispatcher;
     private static Thread? _hookThread;
@@ -52,7 +56,7 @@ internal static class OutsideClickWatcher
     }
 
     /// <summary>Like <see cref="Register"/>, but only one flyout is open at a time: others close.</summary>
-    public static void RegisterFlyout(object owner, Action close)
+    public static void RegisterFlyout(object owner, Action close, bool staysOpenDuringDrag = false)
     {
         foreach (var other in Flyouts.Where(f => f != owner).ToList())
         {
@@ -60,17 +64,20 @@ internal static class OutsideClickWatcher
                 closeOther();
         }
         Flyouts.Add(owner);
+        if (staysOpenDuringDrag)
+            DropTargets.Add(owner);
         Register(owner, close);
     }
 
     public static void Unregister(object owner)
     {
         Flyouts.Remove(owner);
+        DropTargets.Remove(owner);
         if (Open.Remove(owner) && Open.Count == 0)
             StopHook();
     }
 
-    private static void OnMouseDown(POINT point)
+    private static void OnMouseDown(POINT point, bool left)
     {
         if (Open.Count == 0)
         {
@@ -78,34 +85,50 @@ internal static class OutsideClickWatcher
             return;
         }
 
+        _pressedOutside = false;
+        if (IsOnTempo(point, out var window))
+        {
+            // Clicks inside a popup are its own business. A click elsewhere on the bar closes every
+            // flyout except the one belonging to what was clicked, which toggles itself.
+            if (window is null)
+                return;
+            var keep = OwnersAt(window, point);
+            if (left)
+                keep.UnionWith(DropTargets);
+            CloseExcept(Flyouts, keep);
+        }
+        else
+        {
+            CloseExcept(Open.Keys, left ? DropTargets : []);
+        }
+        _pressedOutside = left;
+    }
+
+    /// <summary>Ends a press that <see cref="OnMouseDown"/> let drop targets survive: they close unless it became a drop.</summary>
+    private static void OnMouseUp(POINT point)
+    {
+        if (!_pressedOutside)
+            return;
+        _pressedOutside = false;
+        if (!IsOnTempo(point, out var window))
+            CloseExcept(DropTargets, []);
+        else if (window is not null)
+            CloseExcept(DropTargets, OwnersAt(window, point));
+    }
+
+    /// <summary>Whether a point is on the bar (<paramref name="window"/> is set) or one of Tempo's popups.</summary>
+    private static bool IsOnTempo(POINT point, out Window? window)
+    {
+        window = null;
         // Tempo's own popups (flyouts, menus, drop-downs) and the bar are tool windows; Tempo's settings
         // window is not, so it counts as outside.
         var root = GetAncestor(WindowFromPoint(point), GA_ROOT);
         NativeMethods.GetWindowThreadProcessId(root, out var pid);
-        if (pid == Environment.ProcessId
-            && ((long)NativeMethods.GetWindowLongPtr(root, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TOOLWINDOW) != 0)
-        {
-            // Clicks inside a popup are its own business. A click elsewhere on the bar closes every
-            // flyout except the one belonging to what was clicked, which toggles itself.
-            if (HwndSource.FromHwnd(root)?.RootVisual is Window window)
-                CloseFlyoutsExcept(OwnersAt(window, point));
-            return;
-        }
-
-        foreach (var close in Open.Values.ToList())
-        {
-            try
-            {
-                close();
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Could not close a popup", ex);
-            }
-        }
-        Open.Clear();
-        Flyouts.Clear();
-        StopHook();
+        if (pid != Environment.ProcessId
+            || ((long)NativeMethods.GetWindowLongPtr(root, NativeMethods.GWL_EXSTYLE) & NativeMethods.WS_EX_TOOLWINDOW) == 0)
+            return false;
+        window = HwndSource.FromHwnd(root)?.RootVisual as Window;
+        return true;
     }
 
     /// <summary>The data contexts of the clicked element and its ancestors: any of them may own a flyout.</summary>
@@ -122,11 +145,11 @@ internal static class OutsideClickWatcher
         return owners;
     }
 
-    private static void CloseFlyoutsExcept(HashSet<object> keep)
+    private static void CloseExcept(IEnumerable<object> owners, HashSet<object> keep)
     {
-        foreach (var flyout in Flyouts.Where(f => !keep.Contains(f)).ToList())
+        foreach (var owner in owners.Where(o => !keep.Contains(o)).ToList())
         {
-            if (Open.TryGetValue(flyout, out var close))
+            if (Open.TryGetValue(owner, out var close))
             {
                 try
                 {
@@ -134,10 +157,10 @@ internal static class OutsideClickWatcher
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("Could not close a flyout", ex);
+                    Log.Error("Could not close a popup", ex);
                 }
             }
-            Unregister(flyout);
+            Unregister(owner);
         }
     }
 
@@ -203,11 +226,18 @@ internal static class OutsideClickWatcher
 
     private static nint Callback(int code, nint wParam, nint lParam)
     {
-        if (code >= 0 && (int)wParam is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_XBUTTONDOWN)
+        if (code >= 0 && (int)wParam is WM_LBUTTONDOWN or WM_RBUTTONDOWN or WM_MBUTTONDOWN or WM_XBUTTONDOWN or WM_LBUTTONUP)
         {
             // MSLLHOOKSTRUCT starts with the cursor position in screen coordinates.
             var point = Marshal.PtrToStructure<POINT>(lParam);
-            _dispatcher?.BeginInvoke(() => OnMouseDown(point));
+            var message = (int)wParam;
+            _dispatcher?.BeginInvoke(() =>
+            {
+                if (message == WM_LBUTTONUP)
+                    OnMouseUp(point);
+                else
+                    OnMouseDown(point, message == WM_LBUTTONDOWN);
+            });
         }
         return CallNextHookEx(0, code, wParam, lParam);
     }

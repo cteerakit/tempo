@@ -23,6 +23,18 @@ internal struct POINT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct WINDOWPOS
+{
+    public nint hwnd;
+    public nint hwndInsertAfter;
+    public int x;
+    public int y;
+    public int cx;
+    public int cy;
+    public uint flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct APPBARDATA
 {
     public int cbSize;
@@ -231,6 +243,7 @@ internal static class NativeMethods
     // Window messages and styles
     public const int WM_CLOSE = 0x0010;
     public const int WM_ACTIVATE = 0x0006;
+    public const int WM_WINDOWPOSCHANGING = 0x0046;
     public const int WM_WINDOWPOSCHANGED = 0x0047;
     public const int WM_GETICON = 0x007F;
     public const int WM_MOUSEACTIVATE = 0x0021;
@@ -241,14 +254,15 @@ internal static class NativeMethods
     public const int ICON_BIG = 1, ICON_SMALL2 = 2;
     public const int GWL_EXSTYLE = -20;
     public const int GCLP_HICON = -14;
+    public const int WS_EX_TOPMOST = 0x00000008;
     public const int WS_EX_TRANSPARENT = 0x00000020;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_APPWINDOW = 0x00040000;
     public const int WS_EX_NOACTIVATE = 0x08000000;
-    public const uint GW_OWNER = 4;
+    public const uint GW_HWNDNEXT = 2, GW_OWNER = 4;
     public const int SW_HIDE = 0, SW_SHOWNA = 8, SW_RESTORE = 9, SW_MINIMIZE = 6;
-    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
-    public static readonly nint HWND_TOPMOST = -1;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80;
+    public static readonly nint HWND_TOP = 0, HWND_BOTTOM = 1, HWND_TOPMOST = -1, HWND_NOTOPMOST = -2;
     public const uint SMTO_ABORTIFHUNG = 0x2;
 
     // AppBar

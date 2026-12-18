@@ -31,6 +31,12 @@ internal sealed class AppBarService : IDisposable
     /// <summary>A full-screen app opened (true) or closed (false) on this bar's monitor.</summary>
     public event Action<bool>? FullscreenChanged;
 
+    /// <summary>
+    /// Stops forwarding activation and z-order changes to Explorer while Tempo is overriding a false-positive
+    /// full-screen report, so Explorer does not demote the bar back behind other windows.
+    /// </summary>
+    public bool SuppressShellZOrder { get; set; }
+
     public void EnsureRegistered()
     {
         if (_registered)
@@ -121,7 +127,7 @@ internal sealed class AppBarService : IDisposable
             }
             handled = true;
         }
-        else if (_registered && msg is WM_ACTIVATE or WM_WINDOWPOSCHANGED)
+        else if (_registered && !SuppressShellZOrder && msg is WM_ACTIVATE or WM_WINDOWPOSCHANGED)
         {
             var data = NewData();
             SHAppBarMessage(msg == WM_ACTIVATE ? ABM_ACTIVATE : ABM_WINDOWPOSCHANGED, ref data);

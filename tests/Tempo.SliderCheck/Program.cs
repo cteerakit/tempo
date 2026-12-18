@@ -130,6 +130,33 @@ internal static partial class Program
                 directory.Delete(true);
             }
         }
+        if (args.Contains("--tray-stop"))
+        {
+            try { return CheckTrayStop(services); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
+        if (args.Contains("--group-dock"))
+        {
+            try { return CheckGroupDock(app, assembly, services, settings); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
+        if (args.Contains("--group"))
+        {
+            try { return CheckGroup(app, assembly, services, settings, args); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
         if (args.Contains("--pin-sets"))
         {
             try { return CheckPinSets(app, assembly, services, settings); }

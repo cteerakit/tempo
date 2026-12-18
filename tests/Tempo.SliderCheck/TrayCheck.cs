@@ -43,6 +43,14 @@ internal static partial class Program
                 if (!check()) { Console.WriteLine("Status: " + type.GetProperty("Status")!.GetValue(widget)); Console.WriteLine("Icons: " + string.Join(" | ", Icons().Select(i => i.Title))); throw new Exception(failure); }
             }
             IEnumerable<NotifyIcon> Icons() => ((IEnumerable)type.GetProperty("Icons")!.GetValue(widget)!).Cast<NotifyIcon>();
+            WaitFor(() => Icons().Any(), "No running application registered its icon.");
+            for (var i = 0; i < 40; i++) { Pump(); Thread.Sleep(25); }
+            // It only registers its callback once a modify of its unknown icon has failed.
+            var security = Icons().FirstOrDefault(i => i.GUID == new Guid("BA82E2DC-F405-47AD-B032-CF0FAA0E3933"));
+            if (security is not null)
+                WaitFor(() => security.CallbackMessage != 0, "The Windows Security icon cannot be clicked.");
+            Console.WriteLine("Windows Security: " + (security is null ? "not present" : $"callback 0x{security.CallbackMessage:x}, version {security.Version}"));
+            CheckQuickSettingsSplit(assembly, context, widget, window, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tempo-quick-settings-check.png"));
             WaitFor(() => Icons().Any(i => i.Title == fixture.ToolTipText), "Custom tray did not receive a real Shell_NotifyIcon registration.");
             var icon = Icons().Single(i => i.Title == fixture.ToolTipText);
             Pump();

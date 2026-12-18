@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using Tempo.Core.Layout;
@@ -34,6 +35,7 @@ internal partial class BarWindow : Window
     private bool _shellReportsFullscreen;
     private readonly DispatcherTimer _fullscreenCheck = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _placementDeferred;
+    private bool _syncingZOrder;
 
     public BarWindow(AppServices services) : this(services, null) { }
 
@@ -98,6 +100,8 @@ internal partial class BarWindow : Window
     private const string WidgetDragFormat = "Tempo.BarWidget";
     private Point _widgetPressPoint;
     private FrameworkElement? _pressedWidget;
+    private GroupWidget? _pressedGroup;
+    private AppsWidget? _dockTarget;
     private WidgetViewModelBase? _draggedWidget;
     private double _widgetPressOffset;
     private FrameworkElement? _draggedWidgetContainer;
@@ -105,20 +109,30 @@ internal partial class BarWindow : Window
     private void Widget_MouseDown(object sender, MouseButtonEventArgs e)
     {
         _pressedWidget = null;
+        _pressedGroup = null;
         if (Settings.Bar.IsLocked)
             return;
 
-        // Individual app icons keep their own reorder gesture.
-        for (var element = e.OriginalSource as DependencyObject; element is not null && element != sender;
+        // Individual app icons keep their own reorder gesture. A group among them moves as a widget, so it can leave.
+        GroupWidget? group = null;
+        FrameworkElement? groupElement = null;
+        var element = e.OriginalSource as DependencyObject;
+        for (; element is not null && element != sender;
              element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
         {
-            if (element is FrameworkElement { DataContext: AppEntry } or Thumb or Slider)
+            if (element is FrameworkElement { DataContext: GroupWidget found } part)
+                (group, groupElement) = (found, part);
+            else if ((group is null && element is FrameworkElement { DataContext: AppEntry }) || element is Thumb or Slider)
                 return;
         }
+        // Flyouts are separate windows whose events still arrive here; dragging inside one must not move the widget.
+        if (element is null)
+            return;
 
         _widgetPressPoint = e.GetPosition(this);
         _pressedWidget = (FrameworkElement)sender;
-        _widgetPressOffset = e.GetPosition(_pressedWidget).X;
+        _pressedGroup = group;
+        _widgetPressOffset = e.GetPosition(groupElement ?? _pressedWidget).X;
     }
 
     private void Widget_MouseUp(object sender, MouseButtonEventArgs e) => _pressedWidget = null;
@@ -138,6 +152,9 @@ internal partial class BarWindow : Window
             return;
 
         _pressedWidget = null;
+        widget = _pressedGroup ?? widget;
+        if (widget is GroupWidget)
+            widget.IsFlyoutOpen = false; // it wouldn't follow the button
         // Take capture away from the pressed button so releasing a drag cannot click it.
         surface.CaptureMouse();
         _draggedWidget = widget;
@@ -167,6 +184,7 @@ internal partial class BarWindow : Window
                 AppsPanel.Settle(transform);
         }
         _draggedWidgetContainer = null;
+        _dockTarget = null;
         foreach (var host in new[] { LeftZone, CenterZone, RightZone })
             Panel.SetZIndex(host, 0);
         _viewModel.Reconcile(Settings.Layout);
@@ -198,14 +216,65 @@ internal partial class BarWindow : Window
         return (zone, host, index);
     }
 
+    /// <summary>The Apps widget under the pointer, and how many of its entries other than the group are left of it.</summary>
+    private (AppsWidget Apps, ItemsControl List, int Index)? DockTarget(GroupWidget group, Point position)
+    {
+        foreach (var host in new[] { LeftZone, CenterZone, RightZone })
+        {
+            foreach (var apps in host.Items.OfType<AppsWidget>())
+            {
+                if (host.ItemContainerGenerator.ContainerFromItem(apps) is not FrameworkElement { IsVisible: true } container
+                    || FindList(container) is not { } list)
+                    continue;
+                var left = SlotLeft(container);
+                if (position.X < left || position.X >= left + container.ActualWidth)
+                    continue;
+                var index = 0;
+                foreach (var entry in apps.Entries)
+                    if (entry is not GroupSlot slot || slot.Group != group)
+                        if (list.ItemContainerGenerator.ContainerFromItem(entry) is FrameworkElement item
+                            && position.X > SlotLeft(item) + item.ActualWidth / 2)
+                            index++;
+                return (apps, list, index);
+            }
+        }
+        return null;
+
+        double SlotLeft(FrameworkElement element) =>
+            element.TranslatePoint(new Point(), Zones).X - ((element.RenderTransform as TranslateTransform)?.X ?? 0);
+
+        static ItemsControl? FindList(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if ((child as ItemsControl ?? FindList(child)) is { } list)
+                    return list;
+            }
+            return null;
+        }
+    }
+
     private void PreviewWidgetDrag(Point position)
     {
         if (_draggedWidget is not { } widget || Settings.Bar.IsLocked)
             return;
         var target = WidgetDropTarget(position);
-        _viewModel.PreviewMove(widget, target.Zone, target.Index);
+        var list = target.Host;
+        object item = widget;
+        _dockTarget = null;
+        if (widget is GroupWidget group && DockTarget(group, position) is { } dock)
+        {
+            _dockTarget = dock.Apps;
+            list = dock.List;
+            item = _viewModel.PreviewDock(group, dock.Apps, dock.Index);
+        }
+        else
+        {
+            _viewModel.PreviewMove(widget, target.Zone, target.Index);
+        }
         Zones.UpdateLayout();
-        if (target.Host.ItemContainerGenerator.ContainerFromItem(widget) is not FrameworkElement container)
+        if (list.ItemContainerGenerator.ContainerFromItem(item) is not FrameworkElement container)
             return;
         if (_draggedWidgetContainer is { } previous && previous != container)
         {
@@ -247,11 +316,20 @@ internal partial class BarWindow : Window
         if (_draggedWidget is { } widget)
         {
             PreviewWidgetDrag(position);
+            if (widget is GroupWidget docked && _dockTarget is { } apps)
+            {
+                _viewModel.CommitDock(docked, apps);
+                e.Effects = DragDropEffects.Move;
+                return;
+            }
             var host = new[] { LeftZone, CenterZone, RightZone }.Single(h => h.Items.Contains(widget));
             zone = host == LeftZone ? WidgetZone.Left : host == CenterZone ? WidgetZone.Center : WidgetZone.Right;
-            index = host.Items.IndexOf(widget);
-            if (Settings.Layout.TryFind(id, out var fromZone, out var fromIndex) && fromZone == zone && fromIndex < index)
-                index++;
+            // The saved zone can hold widgets that aren't shown in it (groups among the apps), so go by the next one that is.
+            var next = host.Items.OfType<WidgetViewModelBase>().SkipWhile(w => w != widget).Skip(1).FirstOrDefault();
+            index = next is null ? Settings.Layout.GetZone(zone).Count
+                : Settings.Layout.GetZone(zone).FindIndex(w => w.InstanceId == next.InstanceId);
+            if (widget is GroupWidget undocked)
+                _viewModel.CommitDock(undocked, null);
         }
         _services.Settings.Update(s =>
         {
@@ -274,7 +352,7 @@ internal partial class BarWindow : Window
             if (element is FrameworkElement { ContextMenu: { } foundMenu })
             {
                 menu = foundMenu;
-                isAppMenu = element is FrameworkElement { DataContext: AppEntry };
+                isAppMenu = element is FrameworkElement { DataContext: AppEntry or GroupEntry };
                 break;
             }
         // App buttons own their menu entirely; the bar's commands don't belong there.
@@ -351,7 +429,7 @@ internal partial class BarWindow : Window
             _services.Settings.Update(s =>
             {
                 if (s.Layout.Find(instanceId) is { } current)
-                    current.Settings = descriptor.WriteSettings(value);
+                    current.Settings = descriptor.WriteEditedSettings(value, current.Settings);
             }));
         var window = new Window
         {
@@ -486,8 +564,14 @@ internal partial class BarWindow : Window
     {
         var fullscreen = _shellReportsFullscreen && Settings.Behavior.HideOnFullscreen
             && FullscreenDetector.IsAppFullscreen(Monitors.Find(_monitor ?? Settings.Bar.Monitor).Bounds);
+        if (_appBar is not null)
+            _appBar.SuppressShellZOrder = _shellReportsFullscreen && !fullscreen;
         if (fullscreen == _hiddenForFullscreen)
+        {
+            if (!fullscreen)
+                EnsureZOrder();
             return;
+        }
 
         _hiddenForFullscreen = fullscreen;
         _services.Scheduler.Paused = fullscreen;
@@ -502,6 +586,30 @@ internal partial class BarWindow : Window
             QueuePlacement();
         }
     }
+
+    private void EnsureZOrder()
+    {
+        if (_syncingZOrder || _hwnd == 0 || !IsVisible || _hiddenForFullscreen)
+            return;
+        _syncingZOrder = true;
+        try
+        {
+            if (!IsTopmost(_hwnd))
+                SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            _glass?.KeepBehindBar();
+        }
+        finally
+        {
+            _syncingZOrder = false;
+        }
+    }
+
+    private static bool WouldDemoteFromTopmost(nint insertAfter) =>
+        insertAfter == HWND_BOTTOM
+        || insertAfter == HWND_NOTOPMOST
+        || (insertAfter != HWND_TOP && insertAfter != HWND_TOPMOST && IsWindow(insertAfter) && !IsTopmost(insertAfter));
+
+    private static bool IsTopmost(nint hwnd) => ((long)GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(QueuePlacement);
 
@@ -519,7 +627,20 @@ internal partial class BarWindow : Window
             handled = true;
             return MA_NOACTIVATE;
         }
-        if (msg == _taskbarCreatedMessage)
+        if (msg == WM_WINDOWPOSCHANGING && IsVisible && !_hiddenForFullscreen)
+        {
+            var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            if ((pos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW)) == 0 && WouldDemoteFromTopmost(pos.hwndInsertAfter))
+            {
+                pos.flags |= SWP_NOZORDER;
+                Marshal.StructureToPtr(pos, lParam, false);
+            }
+        }
+        else if (msg == WM_WINDOWPOSCHANGED)
+        {
+            EnsureZOrder();
+        }
+        else if (msg == _taskbarCreatedMessage)
         {
             // Explorer restarted: it has forgotten our app bar and re-shown its taskbar.
             Log.Info("Explorer restarted; re-registering the bar.");

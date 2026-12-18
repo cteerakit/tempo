@@ -109,13 +109,17 @@
                       PreviewMouseLeftButtonDown="Apps_PreviewMouseLeftButtonDown"
                       PreviewMouseMove="Apps_PreviewMouseMove"
                       PreviewMouseLeftButtonUp="Apps_PreviewMouseLeftButtonUp"
-                      LostMouseCapture="Apps_LostMouseCapture">
+                      LostMouseCapture="Apps_LostMouseCapture" c:IconDrag.IsDropZone="True">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <c:AppsPanel />
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
+            <ItemsControl.Resources>
+                <!-- A group placed among the pinned apps looks and works as it does on its own. -->
+                <DataTemplate DataType="{x:Type w:GroupSlot}">
+                    <ContentControl Content="{Binding Group}" Focusable="False" />
+                </DataTemplate>
                 <DataTemplate DataType="{x:Type w:AppEntry}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -290,8 +294,114 @@
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
-            </ItemsControl.ItemTemplate>
+            </ItemsControl.Resources>
         </ItemsControl>
+    </DataTemplate>
+
+    <!-- Group: miniatures on the bar, and a panel that icons can be dragged into; see WidgetTemplates.Group.cs. -->
+    <DataTemplate DataType="{x:Type w:GroupWidget}">
+        <Grid>
+            <ToggleButton x:Name="GroupToggle" Style="{StaticResource WidgetButton}" Padding="0"
+                          Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
+                          IsChecked="{Binding IsFlyoutOpen}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}"
+                          c:IconDrag.IsDropZone="True" AllowDrop="True"
+                          DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
+                <Grid Style="{StaticResource PressScale}">
+                    <Border x:Name="GroupPlate" CornerRadius="7" Padding="1" Background="{DynamicResource Widget.HoverBackground}"
+                            BorderThickness="1" BorderBrush="{DynamicResource Bar.Border}">
+                        <Grid Width="{Binding Bar.IconSize}" Height="{Binding Bar.IconSize}">
+                            <TextBlock Style="{StaticResource Icon}" FontSize="{DynamicResource Bar.SmallGlyphSize}" Text="&#xE710;" Opacity="0.7"
+                                       Visibility="{Binding IsEmpty, Converter={StaticResource ShowIf}}" />
+                            <ItemsControl ItemsSource="{Binding PreviewItems}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="2" Columns="2" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type w:GroupEntry}">
+                                        <Grid Width="{Binding Owner.SmallIconSize}" Height="{Binding Owner.SmallIconSize}">
+                                            <TextBlock Style="{StaticResource Icon}" FontSize="10" Text="&#xE7C3;" Opacity="0.7"
+                                                       Visibility="{Binding SmallIcon, Converter={StaticResource HideIf}}" />
+                                            <Image Source="{Binding SmallIcon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </ToggleButton>
+            <Popup Style="{StaticResource WidgetFlyout}" PlacementTarget="{Binding ElementName=GroupToggle}" IsOpen="{Binding IsFlyoutOpen}">
+                <Popup.HorizontalOffset>
+                    <MultiBinding Converter="{StaticResource CenterOnTarget}">
+                        <Binding ElementName="GroupToggle" Path="ActualWidth" />
+                        <Binding ElementName="GroupPanel" Path="ActualWidth" />
+                    </MultiBinding>
+                </Popup.HorizontalOffset>
+                <Border x:Name="GroupPanel" Style="{StaticResource FlyoutPanel}" Width="306"
+                        c:IconDrag.IsDropZone="True" AllowDrop="True"
+                        DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis" Margin="4,0,4,10" />
+                        <Grid Height="104" Visibility="{Binding IsEmpty, Converter={StaticResource ShowIf}}">
+                            <Rectangle x:Name="GroupOutline" RadiusX="8" RadiusY="8" StrokeThickness="1" StrokeDashArray="4 3"
+                                       Stroke="{DynamicResource Bar.SubtleForeground}" />
+                            <TextBlock x:Name="GroupHint" Text="Drag icons here from the bar, the desktop or File Explorer" Style="{StaticResource Subtle}"
+                                       TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="24,0" />
+                        </Grid>
+                        <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Background="Transparent"
+                                          PreviewMouseLeftButtonDown="Group_PreviewMouseLeftButtonDown"
+                                          PreviewMouseMove="Group_PreviewMouseMove"
+                                          PreviewMouseLeftButtonUp="Group_PreviewMouseLeftButtonUp"
+                                          LostMouseCapture="Group_LostMouseCapture">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type w:GroupEntry}">
+                                        <Button x:Name="ItemButton" Style="{StaticResource FlyoutButton}" Width="69" Padding="4,8"
+                                                ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
+                                                Command="{Binding Owner.OpenCommand}" CommandParameter="{Binding}"
+                                                c:Input.MiddleClickCommand="{Binding Owner.OpenNewCommand}" c:Input.MiddleClickParameter="{Binding}">
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Open new" Tag="&#xE8A7;" Command="{Binding Owner.OpenNewCommand}" CommandParameter="{Binding}" />
+                                                    <MenuItem Header="Remove from group" Tag="&#xE711;" Command="{Binding Owner.RemoveCommand}" CommandParameter="{Binding}" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <StackPanel Width="61">
+                                                <Grid Width="{x:Static w:GroupWidget.PanelIconSize}" Height="{x:Static w:GroupWidget.PanelIconSize}" Style="{StaticResource PressScale}">
+                                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7C3;" Opacity="0.7"
+                                                               Visibility="{Binding Icon, Converter={StaticResource HideIf}}" />
+                                                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Name}" FontSize="11" Margin="0,6,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                                <Setter TargetName="ItemButton" Property="Opacity" Value="0.35" />
+                                                <Setter TargetName="ItemButton" Property="ToolTipService.IsEnabled" Value="False" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+            </Popup>
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Bar.IsLocked}" Value="True">
+                <Setter TargetName="GroupHint" Property="Text" Value="Unlock the bar to add icons" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                <Setter TargetName="GroupPlate" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                <Setter TargetName="GroupPanel" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                <Setter TargetName="GroupOutline" Property="Stroke" Value="{DynamicResource Accent}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate x:Key="NotificationsPanel">
@@ -846,6 +956,33 @@
                 </Border>
             </Popup>
         </Grid>
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type w:QuickSettingsWidget}">
+        <Button Style="{StaticResource WidgetButton}" Command="{Binding OpenCommand}"
+                ToolTip="Quick settings" AutomationProperties.Name="Quick settings">
+            <Grid>
+                <!-- Only stands in when Windows has registered none of its icons. -->
+                <TextBlock Style="{StaticResource Icon}" FontSize="{Binding Bar.GlyphSize}" Text="&#xE9E9;"
+                           Visibility="{Binding HasItems, ElementName=QuickSettingsIconList, Converter={StaticResource HideIf}}" />
+                <ItemsControl x:Name="QuickSettingsIconList" ItemsSource="{Binding Icons}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <!-- Windows tints these for its own taskbar, so keep the shape and use the bar's text color. -->
+                            <Rectangle Width="16" Height="16" Margin="3,0" ToolTip="{Binding Title}"
+                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Rectangle.OpacityMask>
+                                    <ImageBrush ImageSource="{Binding Icon}" Stretch="Uniform" />
+                                </Rectangle.OpacityMask>
+                            </Rectangle>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Button>
     </DataTemplate>
 
     <!-- Layout helpers -->

@@ -15,6 +15,9 @@ internal static class BuiltInWidgets
         registry.Register(WidgetDescriptor.Create<AppsSettings>(
             WidgetTypes.Apps, "Apps", "Pinned apps and open windows", "Essentials", "\uE71D",
             (c, s) => new AppsWidget(c, s)));
+        registry.Register(WidgetDescriptor.Create<GroupSettings>(
+            WidgetTypes.Group, "Group", "A folder of icons; click it, then drag apps, files or shortcuts in", "Essentials", "\uF168",
+            (c, s) => new GroupWidget(c, s)));
         registry.Register(WidgetDescriptor.Create<ClockSettings>(
             WidgetTypes.Clock, "Clock", "Time and date, with a calendar", "Essentials", "\uE787",
             (c, s) => new ClockWidget(c, s)));
@@ -42,6 +45,9 @@ internal static class BuiltInWidgets
         registry.Register(WidgetDescriptor.Create<NoSettings>(
             WidgetTypes.HiddenIcons, "Hidden icons", "App notification icons in a custom tray flyout", "System", "\uE70E",
             (c, _) => new HiddenIconsWidget(c)));
+        registry.Register(WidgetDescriptor.Create<NoSettings>(
+            WidgetTypes.QuickSettings, "Quick settings", "Windows' own network, volume and battery icons; opens Windows quick settings", "System", "\uE9E9",
+            (c, _) => new QuickSettingsWidget(c)));
         registry.Register(WidgetDescriptor.Create<SpacerSettings>(
             WidgetTypes.Spacer, "Spacer", "Empty space", "Layout", "\uE75D",
             (c, s) => new SpacerWidget(c, s)));

@@ -54,6 +54,16 @@ Add **Pinned app sets** from **Layout > Essentials**. Manage sets in **Settings 
 
 Run `dotnet run --project tests/Tempo.SliderCheck -- --pin-sets` to verify the real switcher and selector, creation, renaming, duplicate names, pin/order isolation, and persistence with temporary settings.
 
+## Groups
+
+Add **Group** from **Layout > Essentials** to keep several icons behind one button on the bar. Click it to open a small panel, then drag icons in: apps from the Apps widget, or files, folders, and shortcuts from the desktop or File Explorer. You can also drop onto the group's button without opening it. Dragging a pinned app in moves it off the bar; drag it from the panel back onto the Apps widget to pin it again. Drag icons inside the panel to reorder them, or onto another group's button to move them there.
+
+Drag the group's button to move it along the bar. Over the Apps widget it slots in among the pinned icons; drag it past either end to make it stand alone again. Groups stay visible in every pinned app set. To drop an app into a group that sits among your icons, aim for the middle of its button: near the edges, the app is reordered around it instead.
+
+Click an icon to switch to the app if it's running, or start it. Middle-click to open another copy, or right-click to remove it. Rename a group from its right-click **Group options**. Tempo keeps its own copy of dropped shortcuts in `%APPDATA%\Tempo\Shortcuts`, so they still work after you delete the originals. Locking the bar prevents dragging icons in, out, or around. Add more Group widgets for more groups.
+
+Run `dotnet run --project tests/Tempo.SliderCheck -- --group` to verify drops, ordering, moving apps in and out, panel closing, and persistence with temporary settings.
+
 ## Restore the Windows taskbar
 
 Use **Restore Windows taskbar** from Tempo's tray menu. If Tempo is unresponsive, run:
@@ -84,7 +94,9 @@ With Tempo running and its settings window open, run the UI suite with the Tempo
 
 The suite uses UI Automation patterns, saves screenshots and results under `tests/ui/out`, and restores the settings file afterward. It changes the live bar during the run; avoid editing Tempo settings concurrently.
 
-Run `dotnet run --project tests/Tempo.SliderCheck -- --tray` to verify real notification-icon registration, the custom flyout, click callbacks, tooltip updates, removal, and taskbar listener exclusion. The check briefly registers a test tray icon and restores Explorer tray registration afterward.
+Run `dotnet run --project tests/Tempo.SliderCheck -- --tray` to verify real notification-icon registration, separation of Windows' quick settings icons, the custom flyout, click callbacks, tooltip updates, removal, and taskbar listener exclusion. The check briefly registers a test tray icon and restores Explorer tray registration afterward.
+
+Run `dotnet run --project tests/Tempo.SliderCheck -- --tray-stop` to verify that the tray listener stops without errors and can start again.
 
 Desktop integration still requires manual checks: maximized-window bounds at both screen edges, fullscreen behavior, Explorer restart, recovery after forced termination, app activation/grouping, media controls, and volume changes. Do not restart Explorer during unrelated desktop work.
 
@@ -92,7 +104,7 @@ Desktop integration still requires manual checks: maximized-window bounds at bot
 
 Settings, logs, and saved taskbar recovery state live in `%APPDATA%\Tempo`. Settings reload after external edits. The solution contains `Tempo.Core` for settings and pure logic, `Tempo.App` for WPF and shell integration, and `Tempo.Core.Tests` for unit tests.
 
-Choose **All monitors** in **Behavior > Monitor** to show Tempo on every connected display, or choose a single monitor. Changes apply immediately and Tempo adapts when displays are connected or disconnected. Add **Hidden icons** from **Layout > System** for Tempo's notification-icon flyout. It shows app tray icons, including those normally hidden by Windows, with live images and tooltips. Left-click or double-click to open an app, or right-click for its menu. The flyout uses the same appearance and placement as the network and volume panels and keeps the Windows taskbar hidden. A shared ManagedShell tray listener runs while at least one Hidden icons widget exists; removing the last widget or exiting Tempo releases it and asks apps to register with Explorer again. Shell integration uses explicit P/Invoke declarations in `Interop/NativeMethods.cs`.
+Choose **All monitors** in **Behavior > Monitor** to show Tempo on every connected display, or choose a single monitor. Changes apply immediately and Tempo adapts when displays are connected or disconnected. Add **Hidden icons** from **Layout > System** for Tempo's notification-icon flyout. It shows app tray icons, including those normally hidden by Windows, with live images and tooltips. Windows' own network, volume, and battery icons are left out, as in the native flyout; add **Quick settings** from **Layout > System** to show them as a separate button that opens Windows quick settings. Left-click or double-click to open an app, or right-click for its menu. The flyout uses the same appearance and placement as the network and volume panels and keeps the Windows taskbar hidden. A shared ManagedShell tray listener runs while at least one Hidden icons or Quick settings widget exists; removing the last one or exiting Tempo releases it and asks apps to register with Explorer again. Shell integration uses explicit P/Invoke declarations in `Interop/NativeMethods.cs`.
 
 Network opens a themed connection panel with your Wi-Fi and Ethernet adapters. Click a connected adapter to expand its details, such as IP addresses, DNS, and link speed. Use **Manage Wi-Fi connections** to choose a network in Windows settings. Open the custom notification panel from the separate **Notifications** widget beside the clock in the default layout. For existing layouts, add **Notifications** in Layout. The panel supports notification access, recent notifications, and individual dismissal. Windows must grant notification listener access; if unavailable for this installation, the panel explains the issue and provides **Open Windows notifications**.
 
