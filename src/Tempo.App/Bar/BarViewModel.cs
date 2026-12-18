@@ -26,10 +26,18 @@ internal sealed class BarViewModel(AppServices services) : IDisposable
             if (Resolve(instance) is { } widget)
                 next[instance.InstanceId] = widget;
 
-        // Groups placed among the pinned apps are drawn by that Apps widget instead of their zone.
+        // Groups placed among the pinned apps are drawn by that Apps widget instead of their zone,
+        // and only while the pinned app set they were placed in is active.
         var docked = new HashSet<WidgetViewModelBase>();
+        var shown = new HashSet<WidgetViewModelBase>();
+        IEnumerable<GroupWidget> Find(IEnumerable<string> ids) => ids.Select(id => next.GetValueOrDefault(id)).OfType<GroupWidget>();
         foreach (var apps in next.Values.OfType<AppsWidget>())
-            apps.SetGroups([.. (apps.Settings.Groups ?? []).Select(id => next.GetValueOrDefault(id)).OfType<GroupWidget>().Where(docked.Add)]);
+        {
+            docked.UnionWith(Find(apps.AllGroups));
+            apps.SetGroups([.. Find(apps.ActiveGroups).Where(shown.Add)]);
+        }
+        foreach (var hidden in docked.Except(shown))
+            hidden.IsFlyoutOpen = false;
 
         foreach (var zone in Enum.GetValues<WidgetZone>())
         {

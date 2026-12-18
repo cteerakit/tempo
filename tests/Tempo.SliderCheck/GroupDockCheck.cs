@@ -112,6 +112,18 @@ internal static partial class Program
             Require(Keys().Take(4).SequenceEqual([Pin(0), Pin(1), key, Pin(2)])
                 && (string)Read(Descendants<ToggleButton>(List()).Single(t => t.DataContext.GetType().Name == "GroupWidget").DataContext, "Title") == "Renamed", "Renaming the group lost its place.");
 
+            // Like a pinned app, it belongs to the set it was placed in.
+            void Change(Action<TempoSettings> change)
+            {
+                settings.GetType().GetMethod("Update")!.Invoke(settings, [change]);
+                Settle();
+            }
+            void Activate(string id) => Change(s => s.PinSets.ActiveId = id);
+            Change(s => { s.PinSets.Sets.Add(new() { Id = "work", Name = "Work" }); s.PinSets.ActiveId = "work"; });
+            Require(!Keys().Contains(key) && Shown() == 0 && leftZone.Items.Count == 2, "The group is still shown in another set.");
+            Activate("default");
+            Require(Keys().Take(4).SequenceEqual([Pin(0), Pin(1), key, Pin(2)]) && Shown() == 1, "The group did not return with its set.");
+
             // Back out to its zone, before the last widget.
             Begin();
             var separator = (FrameworkElement)leftZone.ItemContainerGenerator.ContainerFromIndex(1);
@@ -120,13 +132,25 @@ internal static partial class Program
             Require(current.Layout.Left.Select(w => w.InstanceId).SequenceEqual([left.InstanceId, group.InstanceId, last.InstanceId]), "The group did not land where it was dropped.");
             Require(current.Layout.Find(apps.InstanceId)!.Settings["groups"]!.AsArray().Count == 0, "The Apps widget still claims the group.");
 
+            // On its own it shows in every set; placed in another set, it stays out of the default one.
+            Activate("work");
+            Require(Shown() == 1 && leftZone.Items.Count == 3, "A group on its own must show in every set.");
+            Change(s => s.Layout.Find(apps.InstanceId)!.Settings["pinSets"] = new JsonObject { ["work"] = new JsonObject { ["pins"] = new JsonArray(pins[0]) } });
+            Begin();
+            Drop(After(0));
+            Require(Keys().Take(2).SequenceEqual([Pin(0), key]) && Shown() == 1, "The group was not placed in the second set: " + string.Join(", ", Keys()));
+            Activate("default");
+            Require(!Keys().Contains(key) && Shown() == 0, "A group placed in the second set shows in the default one.");
+            Change(s => s.PinSets.Sets.RemoveAll(x => x.Id == "work"));
+            Require(Shown() == 1 && leftZone.Items.Count == 3, "Deleting a set lost its group.");
+
             // Removing a group that sits among the pins.
             Begin();
             Drop(After(0));
             settings.GetType().GetMethod("Update")!.Invoke(settings, [(Action<TempoSettings>)(s => s.Layout.Remove(group.InstanceId))]);
             Settle();
             Require(!Keys().Contains(key) && Shown() == 0, "A removed group is still shown.");
-            Console.WriteLine("PASS: preview, cancel, drop between pins, move, persistence, panel, drop versus reorder, rename, back to a zone, removal.");
+            Console.WriteLine("PASS: preview, cancel, drop between pins, move, persistence, panel, drop versus reorder, rename, pinned app sets, back to a zone, set deletion, removal.");
             return 0;
         }
         finally { bar.Close(); }

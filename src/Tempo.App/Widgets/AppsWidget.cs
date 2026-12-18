@@ -32,7 +32,7 @@ internal sealed class AppsSettings
     /// <summary>Button order from drag-and-drop, as group keys; unlisted apps go after these.</summary>
     public List<string> Order { get; set; } = [];
 
-    /// <summary>Instance ids of the Group widgets shown among the pinned apps. Their place is in <see cref="Order"/>.</summary>
+    /// <summary>Instance ids of the Group widgets pinned in the default set. Their place is in <see cref="Order"/>.</summary>
     public List<string> Groups { get; set; } = [];
 }
 
@@ -41,6 +41,7 @@ internal sealed class AppPinSet
     public List<string> Pins { get; set; } = [];
     public List<string> HiddenPins { get; set; } = [];
     public List<string> Order { get; set; } = [];
+    public List<string> Groups { get; set; } = [];
 }
 
 internal sealed partial class AppWindowItem(nint hwnd) : ObservableObject
@@ -167,6 +168,14 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
 
     private List<string> Pins => ActiveSet?.Pins ?? Settings.Pins;
     private List<string> HiddenPins => ActiveSet?.HiddenPins ?? Settings.HiddenPins;
+    private List<string> Groups => ActiveSet is { } set ? set.Groups ??= [] : Settings.Groups ??= [];
+
+    /// <summary>Groups pinned in the active set, which are the ones to show.</summary>
+    public IReadOnlyList<string> ActiveGroups => Groups;
+
+    /// <summary>Groups pinned in any set. Like pinned apps, they appear only while their set is active.</summary>
+    public IEnumerable<string> AllGroups => (Settings.Groups ?? []).Concat(Settings.PinSets.Values.SelectMany(s => s.Groups ?? []));
+
     private List<string> Order
     {
         get => ActiveSet?.Order ?? Settings.Order;
@@ -423,18 +432,18 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         UpdateSeparator();
     }
 
-    /// <summary>Saves a previewed group where it is now.</summary>
+    /// <summary>Saves a previewed group where it is now, in the active set.</summary>
     public void DockGroup(GroupWidget group)
     {
-        if (!Settings.Groups.Contains(group.InstanceId))
-            Settings.Groups.Add(group.InstanceId);
+        if (!Groups.Contains(group.InstanceId))
+            Groups.Add(group.InstanceId);
         Order = AppOrdering.Merge(Entries.Select(e => e.Key), Order);
         Context.SaveSettings(Settings);
     }
 
     public void UndockGroup(string instanceId)
     {
-        if (Settings.Groups.Remove(instanceId))
+        if (Groups.Remove(instanceId))
             Context.SaveSettings(Settings);
     }
 
