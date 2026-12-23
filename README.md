@@ -21,6 +21,10 @@ The `Release` workflow runs the tests, publishes a self-contained build, packs i
 
 Updates are downloaded from this repository's public releases. Builds run from source (`dotnet run`) report that updates are only available in installed copies.
 
+## Website
+
+The landing page at <https://cteerakit.github.io/tempo/> is plain HTML, CSS, and JavaScript in `site/`, with no build step; open `site/index.html` to preview it. The `Pages` workflow publishes it when changes to `site/` reach `master`. The repository's **Settings > Pages > Source** must be set to **GitHub Actions**.
+
 ## Build and run
 
 Install the .NET 10 SDK, then run from this directory:

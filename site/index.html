@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempo – a customizable taskbar for Windows</title>
+<meta name="description" content="Tempo replaces the Windows 10 and 11 taskbar with a bar you arrange yourself: widgets, app groups, pinned app sets and live appearance settings.">
+<meta name="theme-color" content="#0b1a4a">
+<link rel="canonical" href="https://cteerakit.github.io/tempo/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tempo – a customizable taskbar for Windows">
+<meta property="og:description" content="Widgets, app groups, pinned app sets and live appearance settings for Windows 10 and 11.">
+<meta property="og:url" content="https://cteerakit.github.io/tempo/">
+<meta property="og:image" content="https://cteerakit.github.io/tempo/social.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+
+<div class="desktop">
+  <svg class="wallpaper" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="sky" cx="30%" cy="10%" r="95%">
+        <stop stop-color="#2265d4"/><stop offset="1" stop-color="#090e2c"/>
+      </radialGradient>
+      <linearGradient id="ribbon" x2="1" y2="0">
+        <stop stop-color="#43daff"/><stop offset=".57" stop-color="#4189ff"/><stop offset="1" stop-color="#8274ff"/>
+      </linearGradient>
+      <linearGradient id="fold" x2="0" y2="1">
+        <stop stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#090e2c" stop-opacity=".45"/>
+      </linearGradient>
+      <filter id="glow" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="55"/></filter>
+    </defs>
+    <path fill="url(#sky)" d="M0 0h1600v900H0z"/>
+    <path fill="none" stroke="url(#ribbon)" stroke-width="210" opacity=".55" filter="url(#glow)" d="M-150 920C300 940 640 850 930 700S1420 440 1750 390"/>
+    <path fill="url(#ribbon)" opacity=".8" d="M-100 830C300 880 620 800 900 610S1400 330 1700 290v210C1420 540 1220 760 940 850S300 990-100 980z"/>
+    <path fill="url(#fold)" d="M-100 830C300 880 620 800 900 610S1400 330 1700 290v210C1420 540 1220 760 940 850S300 990-100 980z"/>
+    <path fill="#0d2a78" opacity=".55" d="M-100 960C340 980 720 930 980 810S1420 560 1700 520v500H-100z"/>
+  </svg>
+
+  <header>
+    <a class="brand" href="./"><img src="favicon.svg" width="32" height="32" alt="">Tempo</a>
+    <a href="https://github.com/cteerakit/tempo">GitHub</a>
+  </header>
+
+  <main class="intro">
+    <div class="copy">
+      <h1>A Windows taskbar you can arrange</h1>
+      <p>Tempo replaces the taskbar on Windows 10 and 11. Put widgets where you want them, group your apps, and change how the bar looks while you watch.</p>
+      <a class="download" href="https://github.com/cteerakit/tempo/releases/latest/download/Tempo-win-Setup.exe">Download for Windows</a>
+      <p class="note">64-bit. No administrator rights needed.</p>
+    </div>
+
+    <form class="panel" id="look" autocomplete="off">
+      <h2>Try it on the bar below</h2>
+      <fieldset>
+        <legend>Theme</legend>
+        <div class="choices">
+          <label><input type="radio" name="theme" value="glass" checked>Glass</label>
+          <label><input type="radio" name="theme" value="frost">Frost</label>
+          <label><input type="radio" name="theme" value="midnight">Midnight</label>
+          <label><input type="radio" name="theme" value="white">White</label>
+          <label><input type="radio" name="theme" value="black">Black</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Layout</legend>
+        <div class="choices">
+          <label><input type="radio" name="mode" value="pill" checked>Floating</label>
+          <label><input type="radio" name="mode" value="full">Full width</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Size</legend>
+        <div class="choices">
+          <label><input type="radio" name="size" value="small">Small</label>
+          <label><input type="radio" name="size" value="medium" checked>Medium</label>
+          <label><input type="radio" name="size" value="large">Large</label>
+        </div>
+      </fieldset>
+      <label class="slider" for="radius">Corner radius <output id="radius-value" for="radius">14</output>
+        <input type="range" id="radius" min="0" max="36" value="14"></label>
+      <label class="slider" for="blur">Blur strength <output id="blur-value" for="blur">100%</output>
+        <input type="range" id="blur" min="0" max="100" value="100"></label>
+    </form>
+  </main>
+
+  <div class="dock">
+    <div class="bar" id="bar" role="group" aria-label="Preview of the Tempo bar" data-theme="glass" data-mode="pill" data-size="medium">
+      <div class="zone">
+        <span class="start" aria-hidden="true"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z"/></svg></span>
+        <button type="button" id="set" title="Switch pinned app set">Work</button>
+      </div>
+      <div class="zone apps" id="apps" aria-hidden="true"></div>
+      <div class="zone end">
+        <button type="button" id="timer" title="Start or pause the focus timer"><span id="timer-state">Focus</span> <b id="timer-left">25:00</b></button>
+        <span class="stats">CPU 12%</span>
+        <span class="clock"><b id="time">12:30</b> <span id="date"></span></span>
+      </div>
+    </div>
+    <p class="note">A browser preview in Tempo’s own theme colors. Click the app set or the focus timer. The apps and CPU reading are samples.</p>
+  </div>
+</div>
+
+<section class="ice" aria-labelledby="widgets">
+  <h2 id="widgets">Widgets open into full panels</h2>
+  <p class="lead">Place widgets on the left, center or right of the bar, then drag to rearrange them. Lock the bar when it’s how you like it.</p>
+  <div class="shots">
+    <figure>
+      <img src="group.png" width="306" height="188" loading="lazy" alt="A group panel named Work holding six app icons">
+      <figcaption><h3>Groups</h3>Keep several apps, files or folders behind one button. Drag icons in from the bar, the desktop or File Explorer.</figcaption>
+    </figure>
+    <figure>
+      <img src="calendar.png" width="306" height="360" loading="lazy" alt="The clock panel showing the time and a month calendar">
+      <figcaption><h3>Clock and calendar</h3>Set your own time and date format, and click for the month.</figcaption>
+    </figure>
+    <figure>
+      <img src="pomodoro.png" width="300" height="271" loading="lazy" alt="The Pomodoro panel counting down a focus session, with Pause, Reset and Skip">
+      <figcaption><h3>Pomodoro</h3>Run focus sessions and breaks from the bar, with lengths you choose.</figcaption>
+    </figure>
+  </div>
+  <dl class="more">
+    <div><dt>Pinned app sets</dt><dd>Separate pins for work, home or anything else, switched in a click.</dd></div>
+    <div><dt>Now playing</dt><dd>Track info, artwork and playback controls.</dd></div>
+    <div><dt>Sound</dt><dd>Volume, plus switching output and input devices.</dd></div>
+    <div><dt>Network</dt><dd>Wi-Fi and Ethernet status, addresses and live speed.</dd></div>
+    <div><dt>System stats</dt><dd>CPU, memory and battery.</dd></div>
+    <div><dt>Notifications</dt><dd>Recent notifications in a panel of their own.</dd></div>
+    <div><dt>Hidden icons</dt><dd>Your apps’ tray icons in a matching flyout.</dd></div>
+    <div><dt>All your monitors</dt><dd>Show the bar on every display, or just one.</dd></div>
+  </dl>
+</section>
+
+<section class="blue" aria-labelledby="install">
+  <h2 id="install">Install Tempo</h2>
+  <ol>
+    <li><h3>Run the installer</h3>Download <a href="https://github.com/cteerakit/tempo/releases/latest/download/Tempo-win-Setup.exe">Tempo-win-Setup.exe</a> and open it. Tempo starts right away.</li>
+    <li><h3>If SmartScreen warns you</h3>The installer isn’t code-signed, so Windows may not recognize it. Choose <b>More info</b>, then <b>Run anyway</b>.</li>
+    <li><h3>Updates arrive on their own</h3>Tempo downloads new versions in the background and installs them when it exits.</li>
+  </ol>
+  <p class="lead">Want the Windows taskbar back? Choose <b>Restore Windows taskbar</b> from Tempo’s tray menu. Uninstalling Tempo restores it too.</p>
+</section>
+
+<footer>
+  <span>Tempo for Windows 10 and 11</span>
+  <nav aria-label="Project links">
+    <a href="https://github.com/cteerakit/tempo">Source</a>
+    <a href="https://github.com/cteerakit/tempo/releases">Releases</a>
+    <a href="https://github.com/cteerakit/tempo/issues">Report a problem</a>
+  </nav>
+</footer>
+</body>
+</html>
