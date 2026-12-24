@@ -23,7 +23,7 @@ Updates are downloaded from this repository's public releases. Builds run from s
 
 ## Website
 
-The landing page at <https://cteerakit.github.io/tempo/> is plain HTML, CSS, and JavaScript in `docs/`, with no build step; open `docs/index.html` to preview it. GitHub Pages deploys it from the `docs/` folder on `master`, so pushing a change there publishes it.
+The landing page at <https://tempo.teerakit.com/> is plain HTML, CSS, and JavaScript in `docs/`, with no build step; open `docs/index.html` to preview it. GitHub Pages deploys it from the `docs/` folder on `master`, so pushing a change there publishes it.
 
 ## Build and run
 
