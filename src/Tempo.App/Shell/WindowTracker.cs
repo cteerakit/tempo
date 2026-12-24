@@ -338,7 +338,7 @@ internal static class PinnedApps
             .ToList();
     }
 
-    /// <summary>A target pinned in Tempo: an executable path or <c>shell:AppsFolder\{AUMID}</c>.</summary>
+    /// <summary>A target pinned in Tempo: a file or folder path, or <c>shell:AppsFolder\{AUMID}</c>.</summary>
     public static PinnedApp FromTarget(string target)
     {
         const string appsFolder = @"shell:AppsFolder\";
@@ -355,6 +355,8 @@ internal static class PinnedApps
         var launchTarget = AppLauncher.ResolveInstalledVersion(AppLauncher.ResolveExecutable(target)!);
         if (!File.Exists(launchTarget))
             launchTarget = target;
+        if (Directory.Exists(launchTarget) && Path.GetFileName(launchTarget.TrimEnd('\\')) is { Length: > 0 } folder)
+            return new PinnedApp(target, folder, launchTarget, launchTarget, null);
         var name = Path.GetFileNameWithoutExtension(launchTarget);
         try
         {
@@ -368,6 +370,46 @@ internal static class PinnedApps
         {
         }
         return new PinnedApp(target, name, launchTarget, launchTarget, null);
+    }
+
+    public static bool IsShortcut(string target) =>
+        Path.GetExtension(target).ToLowerInvariant() is ".lnk" or ".url";
+
+    /// <summary>
+    /// Keeps a copy of a shortcut beside Tempo's settings, so the icon keeps working after the original is
+    /// deleted from the desktop or unpinned from Windows. Other targets are returned unchanged.
+    /// </summary>
+    public static string? PreserveShortcut(string target, string settingsPath)
+    {
+        var data = Path.GetDirectoryName(Path.GetFullPath(settingsPath))!;
+        if (!IsShortcut(target) || Path.GetFullPath(target).StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase))
+            return target;
+        try
+        {
+            // Named by content: adding the same shortcut twice finds the first copy.
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(target)))[..16];
+            var folder = Directory.CreateDirectory(Path.Combine(data, "Shortcuts", hash)).FullName;
+            var copy = Path.Combine(folder, Path.GetFileName(target));
+            if (!File.Exists(copy))
+                File.Copy(target, copy);
+            return copy;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"Could not keep a copy of {target}", ex);
+            return null;
+        }
+    }
+
+    /// <summary>Whether two pins start the same thing, e.g. a desktop shortcut and a taskbar pin of one app.</summary>
+    public static bool IsSameApp(PinnedApp a, PinnedApp b)
+    {
+        if (string.Equals(a.Id, b.Id, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (a.TargetPath is { } target && b.TargetPath is { } other)
+            return string.Equals(target, other, StringComparison.OrdinalIgnoreCase)
+                && (a.Arguments ?? "").Trim() == (b.Arguments ?? "").Trim();
+        return a.Aumid is { } aumid && string.Equals(aumid, b.Aumid, StringComparison.OrdinalIgnoreCase);
     }
 
     private static (string? Target, string? Arguments, string? Aumid) ReadShortcut(string path)

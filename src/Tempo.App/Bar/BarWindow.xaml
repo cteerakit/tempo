@@ -57,7 +57,8 @@
                     <MenuItem Header="Exit Tempo" Tag="&#xE7E8;" Click="Exit_Click" />
                 </ContextMenu>
             </Border.ContextMenu>
-            <Grid x:Name="Zones" Margin="4,0" Background="Transparent" AllowDrop="True" DragOver="Zones_DragOver" Drop="Zones_Drop">
+            <Grid x:Name="Zones" Margin="4,0" Background="Transparent" AllowDrop="True"
+                  DragEnter="Zones_DragOver" DragOver="Zones_DragOver" DragLeave="Zones_DragLeave" Drop="Zones_Drop">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="LeftColumn" Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -66,6 +67,11 @@
                 <ItemsControl x:Name="LeftZone" Grid.Column="0" Style="{StaticResource Zone}" HorizontalAlignment="Left" ItemsSource="{Binding Left}" />
                 <ItemsControl x:Name="CenterZone" Grid.Column="1" Style="{StaticResource Zone}" HorizontalAlignment="Center" ItemsSource="{Binding Center}" />
                 <ItemsControl x:Name="RightZone" Grid.Column="2" Style="{StaticResource Zone}" HorizontalAlignment="Right" ItemsSource="{Binding Right}" />
+                <!-- Where a file dragged over the bar would be pinned. -->
+                <Border x:Name="PinMarker" Grid.ColumnSpan="3" Panel.ZIndex="2" Width="3" CornerRadius="1.5" Margin="0,6" HorizontalAlignment="Left"
+                        Background="{DynamicResource Accent}" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Border.RenderTransform><TranslateTransform x:Name="PinMarkerOffset" /></Border.RenderTransform>
+                </Border>
             </Grid>
         </Border>
     </Grid>

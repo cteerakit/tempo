@@ -251,6 +251,7 @@ internal static class NativeMethods
     public const int WM_DISPLAYCHANGE = 0x007E;
     public const int MA_NOACTIVATE = 3;
     public const int SC_MINIMIZE = 0xF020;
+    public const int SC_RESTORE = 0xF120;
     public const int ICON_BIG = 1, ICON_SMALL2 = 2;
     public const int GWL_EXSTYLE = -20;
     public const int GCLP_HICON = -14;
@@ -305,6 +306,9 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern nint FindWindow(string? lpClassName, string? lpWindowName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
 
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(nint hWnd, int nCmdShow);

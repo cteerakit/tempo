@@ -23,7 +23,7 @@ internal sealed class AppsSettings
     [DisplayName("Show separator between pinned and unpinned apps")]
     public bool ShowSeparator { get; set; } = true;
 
-    /// <summary>Executables or <c>shell:AppsFolder\AUMID</c> targets pinned from Tempo.</summary>
+    /// <summary>Files, folders or <c>shell:AppsFolder\AUMID</c> targets pinned from Tempo.</summary>
     public List<string> Pins { get; set; } = [];
 
     /// <summary>Taskbar shortcuts (by .lnk path) the user unpinned from Tempo.</summary>
@@ -287,6 +287,42 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
         Context.SaveSettings(Settings);
     }
 
+    /// <summary>
+    /// Pins files dropped from the desktop or File Explorer before the pinned entry at <paramref name="index"/>.
+    /// Anything already pinned moves there instead.
+    /// </summary>
+    public void PinFiles(IEnumerable<string> files, int index)
+    {
+        var keys = Entries.Select(e => e.Key).ToList();
+        index = Math.Clamp(index, 0, Entries.Count(e => e.IsPinned));
+        var changed = false;
+        foreach (var file in files)
+        {
+            if (PinnedApps.PreserveShortcut(file, Services.Settings.FilePath) is not { } target)
+                continue;
+            var app = PinnedApps.FromTarget(target);
+            var existing = Entries.FirstOrDefault(e => e.Pin is { } pin && PinnedApps.IsSameApp(pin, app));
+            var key = existing?.Key ?? PinKey(app);
+            var from = keys.FindIndex(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+            if (from >= 0)
+            {
+                keys.RemoveAt(from);
+                if (from < index)
+                    index--;
+            }
+            keys.Insert(index++, key);
+            if (existing is null && !Pins.Contains(target, StringComparer.OrdinalIgnoreCase))
+                Pins.Add(target);
+            changed = true;
+        }
+        if (!changed)
+            return;
+        Order = AppOrdering.Merge(keys, Order);
+        Context.SaveSettings(Settings);
+    }
+
+    private static string PinKey(PinnedApp pin) => "pin:" + pin.Id.ToLowerInvariant();
+
     [RelayCommand]
     private void Unpin(AppEntry entry)
     {
@@ -475,7 +511,7 @@ internal sealed partial class AppsWidget(WidgetContext context, AppsSettings set
 
         var groups = new List<(string Key, PinnedApp? Pin, List<TrackedWindow> Windows)>();
         foreach (var pin in pins)
-            groups.Add(("pin:" + pin.Id.ToLowerInvariant(), pin, []));
+            groups.Add((PinKey(pin), pin, []));
         foreach (var group in _groups)
             groups.Add((GroupSlot.KeyOf(group), null, []));
 

@@ -36,6 +36,9 @@ internal sealed partial class BarState : ObservableObject
 
     public bool IsOnPrimaryMonitor { get; set; } = true;
 
+    /// <summary>Handle of the monitor the bar is on.</summary>
+    public nint Monitor { get; set; }
+
     public double Scale { get; set; } = 1;
 
     /// <summary>App icon size in DIPs for the current bar size.</summary>

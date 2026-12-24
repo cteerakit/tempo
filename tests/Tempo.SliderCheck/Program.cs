@@ -18,6 +18,7 @@ internal static partial class Program
         var assembly = Assembly.Load("Tempo");
         if (args.Contains("--app-jump-list")) return CheckAppJumpList(assembly);
         if (args.Contains("--native-apps")) return CheckNativeApps(assembly);
+        if (args.Contains("--start-menu")) return CheckStartMenu(assembly);
         if (args.Contains("--pwa-icons"))
         {
             var pins = assembly.GetType("Tempo.App.Shell.PinnedApps", true)!;
@@ -133,6 +134,15 @@ internal static partial class Program
         if (args.Contains("--tray-stop"))
         {
             try { return CheckTrayStop(services); }
+            finally
+            {
+                ((IDisposable)settings).Dispose();
+                directory.Delete(true);
+            }
+        }
+        if (args.Contains("--pin-drop"))
+        {
+            try { return CheckPinDrop(app, assembly, services, settings); }
             finally
             {
                 ((IDisposable)settings).Dispose();

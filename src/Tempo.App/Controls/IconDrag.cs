@@ -88,6 +88,10 @@ internal static class IconDrag
             _ghost.IsOpen = false;
     }
 
+    /// <summary>The effect to report for dropped files. They stay where they are, so ask for a link; some sources only offer a copy.</summary>
+    public static DragDropEffects FileEffect(DragEventArgs e) =>
+        e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : e.AllowedEffects & DragDropEffects.Copy;
+
     public static void Highlight(GroupWidget? target)
     {
         if (_highlighted == target)

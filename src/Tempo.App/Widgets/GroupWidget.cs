@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Security.Cryptography;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -99,7 +98,7 @@ internal sealed partial class GroupWidget : WidgetViewModelBase
     /// <summary>Adds an icon, or moves it to <paramref name="index"/> when the group already has it.</summary>
     public bool Add(string target, string? name, int index)
     {
-        if (string.IsNullOrWhiteSpace(target) || PreserveShortcut(target) is not { } preserved)
+        if (string.IsNullOrWhiteSpace(target) || PinnedApps.PreserveShortcut(target, Services.Settings.FilePath) is not { } preserved)
             return false;
 
         index = Math.Clamp(index, 0, Items.Count);
@@ -110,7 +109,7 @@ internal sealed partial class GroupWidget : WidgetViewModelBase
         }
         else
         {
-            var item = CreateItem(preserved, IsShortcut(preserved) ? null : name);
+            var item = CreateItem(preserved, PinnedApps.IsShortcut(preserved) ? null : name);
             LoadIcons(item);
             Items.Insert(index, item);
         }
@@ -167,37 +166,8 @@ internal sealed partial class GroupWidget : WidgetViewModelBase
     {
         var app = PinnedApps.FromTarget(target);
         if (string.IsNullOrWhiteSpace(name))
-            name = Directory.Exists(target) ? Path.GetFileName(target.TrimEnd('\\')) : app.DisplayName;
+            name = app.DisplayName;
         return new GroupEntry(app, string.IsNullOrWhiteSpace(name) ? target : name, this);
-    }
-
-    private static bool IsShortcut(string target) =>
-        Path.GetExtension(target).ToLowerInvariant() is ".lnk" or ".url";
-
-    /// <summary>
-    /// Keeps a copy of a shortcut beside Tempo's settings, so the icon keeps working after the original is
-    /// deleted from the desktop or unpinned from Windows. Other targets are returned unchanged.
-    /// </summary>
-    private string? PreserveShortcut(string target)
-    {
-        var data = Path.GetDirectoryName(Path.GetFullPath(Services.Settings.FilePath))!;
-        if (!IsShortcut(target) || Path.GetFullPath(target).StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase))
-            return target;
-        try
-        {
-            // Named by content: adding the same shortcut twice finds the first copy.
-            var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(target)))[..16];
-            var folder = Directory.CreateDirectory(Path.Combine(data, "Shortcuts", hash)).FullName;
-            var copy = Path.Combine(folder, Path.GetFileName(target));
-            if (!File.Exists(copy))
-                File.Copy(target, copy);
-            return copy;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Error($"Could not add {target} to a group", ex);
-            return null;
-        }
     }
 
     private void RefreshIcons()

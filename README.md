@@ -52,6 +52,12 @@ Use **Appearance > Blur strength** to blend from a clear background at 0% to ful
 
 Add **Pomodoro** from **Layout > Essentials**. Click the countdown to start, pause, reset the current session, or skip to the next one. Defaults are 25-minute focus sessions, 5-minute short breaks, and a 15-minute long break after four completed focus sessions. Durations, the long-break interval, and the completion sound are configurable in the widget settings. Each session waits for you to start it; completion opens the timer panel. The countdown catches up after the bar is hidden or the computer sleeps. Removing the widget, changing its settings, or restarting Tempo resets its timer.
 
+## Pin from the desktop
+
+Drag an app, shortcut, file or folder from the desktop or File Explorer onto the bar to pin it to the active pinned app set. A marker shows where it will land among the pinned icons; dropping elsewhere on the bar uses the nearest Apps widget. Dropping something already pinned moves its icon. Dropping onto a group adds it to the group instead. Tempo keeps its own copy of dropped shortcuts, so you can delete the originals. The bar must have an Apps widget and be unlocked.
+
+Run `dotnet run --project tests/Tempo.SliderCheck -- --pin-drop` to verify placement, duplicates, sets, locking, and persistence with temporary settings.
+
 ## Pinned app sets
 
 Add **Pinned app sets** from **Layout > Essentials**. Manage sets in **Settings > Pinned apps** to create an empty set, rename the selected set, or delete it. Deleting asks for confirmation, removes the set's pins and order, and selects the previous set; **Default** can't be deleted. With two sets, click the widget to switch between them; with three or more, it opens a selector, and choosing a set closes it. Right-click a running app and choose **Pin to Tempo** to add it to the active set; unpinning, dragging to reorder, and placing groups among the icons also affect only that set. Existing pins and Windows taskbar pins remain in **Default**. New sets contain only apps pinned in Tempo. Open windows stay visible in every set. Selection is shared across monitors and Apps widgets, while each Apps widget keeps its own pins and order. Sets and the selected set are saved across restarts.
@@ -99,6 +105,8 @@ With Tempo running and its settings window open, run the UI suite with the Tempo
 The suite uses UI Automation patterns, saves screenshots and results under `tests/ui/out`, and restores the settings file afterward. It changes the live bar during the run; avoid editing Tempo settings concurrently.
 
 Run `dotnet run --project tests/Tempo.SliderCheck -- --tray` to verify real notification-icon registration, separation of Windows' quick settings icons, the custom flyout, click callbacks, tooltip updates, removal, and taskbar listener exclusion. The check briefly registers a test tray icon and restores Explorer tray registration afterward.
+
+Run `dotnet run --project tests/Tempo.SliderCheck -- --start-menu` to verify that Start opens and closes on each monitor. It opens Start on every display in turn, so leave the mouse and keyboard alone while it runs.
 
 Run `dotnet run --project tests/Tempo.SliderCheck -- --tray-stop` to verify that the tray listener stops without errors and can start again.
 

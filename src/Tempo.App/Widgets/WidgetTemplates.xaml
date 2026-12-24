@@ -305,7 +305,7 @@
                           Width="{Binding ActualHeight, RelativeSource={RelativeSource Self}}"
                           IsChecked="{Binding IsFlyoutOpen}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}"
                           c:IconDrag.IsDropZone="True" AllowDrop="True"
-                          DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
+                          DragEnter="Group_DragOver" DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
                 <Grid Style="{StaticResource PressScale}">
                     <Border x:Name="GroupPlate" CornerRadius="7" Padding="1" Background="{DynamicResource Widget.HoverBackground}"
                             BorderThickness="1" BorderBrush="{DynamicResource Bar.Border}">
@@ -339,7 +339,7 @@
                 </Popup.HorizontalOffset>
                 <Border x:Name="GroupPanel" Style="{StaticResource FlyoutPanel}" Width="306"
                         c:IconDrag.IsDropZone="True" AllowDrop="True"
-                        DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
+                        DragEnter="Group_DragOver" DragOver="Group_DragOver" DragLeave="Group_DragLeave" Drop="Group_Drop">
                     <StackPanel>
                         <TextBlock Text="{Binding Title}" Style="{StaticResource Heading}" TextTrimming="CharacterEllipsis" Margin="4,0,4,10" />
                         <Grid Height="104" Visibility="{Binding IsEmpty, Converter={StaticResource ShowIf}}">

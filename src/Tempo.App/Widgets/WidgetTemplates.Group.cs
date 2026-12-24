@@ -156,10 +156,7 @@ public partial class WidgetTemplates
         if (sender is ButtonBase && !e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
         var accepted = CanDropFiles(sender, e);
-        // The file stays where it is, so ask for a link; some sources only offer a copy.
-        e.Effects = !accepted ? DragDropEffects.None
-            : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link
-            : e.AllowedEffects & DragDropEffects.Copy;
+        e.Effects = accepted ? IconDrag.FileEffect(e) : DragDropEffects.None;
         IconDrag.Highlight(accepted ? (GroupWidget)((FrameworkElement)sender).DataContext : null);
         e.Handled = true;
     }

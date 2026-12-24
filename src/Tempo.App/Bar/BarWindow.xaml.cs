@@ -239,20 +239,63 @@ internal partial class BarWindow : Window
             }
         }
         return null;
+    }
 
-        double SlotLeft(FrameworkElement element) =>
-            element.TranslatePoint(new Point(), Zones).X - ((element.RenderTransform as TranslateTransform)?.X ?? 0);
+    /// <summary>Where an element sits in the bar, ignoring any slide animation in progress.</summary>
+    private double SlotLeft(FrameworkElement element) =>
+        element.TranslatePoint(new Point(), Zones).X - ((element.RenderTransform as TranslateTransform)?.X ?? 0);
 
-        static ItemsControl? FindList(DependencyObject root)
+    private static ItemsControl? FindList(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-            {
-                var child = VisualTreeHelper.GetChild(root, i);
-                if ((child as ItemsControl ?? FindList(child)) is { } list)
-                    return list;
-            }
-            return null;
+            var child = VisualTreeHelper.GetChild(root, i);
+            if ((child as ItemsControl ?? FindList(child)) is { } list)
+                return list;
         }
+        return null;
+    }
+
+    /// <summary>
+    /// The Apps widget nearest to files dragged over the bar, the position among its pinned entries they would
+    /// take, and where to mark it. Null when the files can't be pinned here.
+    /// </summary>
+    private (AppsWidget Apps, int Index, double MarkerX)? PinDropTarget(DragEventArgs e)
+    {
+        var position = e.GetPosition(Zones);
+        // Flyouts are separate windows whose events still arrive here.
+        if (Settings.Bar.IsLocked || !e.Data.GetDataPresent(DataFormats.FileDrop) || IconDrag.FileEffect(e) == DragDropEffects.None
+            || position.Y < 0 || position.Y > Zones.ActualHeight)
+            return null;
+
+        (AppsWidget Apps, int Index, double MarkerX)? nearest = null;
+        var nearestDistance = double.MaxValue;
+        foreach (var host in new[] { LeftZone, CenterZone, RightZone })
+        {
+            foreach (var apps in host.Items.OfType<AppsWidget>())
+            {
+                if (host.ItemContainerGenerator.ContainerFromItem(apps) is not FrameworkElement { IsVisible: true } container
+                    || FindList(container) is not { } list)
+                    continue;
+                var left = SlotLeft(container);
+                var distance = Math.Max(0, Math.Max(left - position.X, position.X - (left + container.ActualWidth)));
+                if (distance >= nearestDistance)
+                    continue;
+                nearestDistance = distance;
+                var index = 0;
+                var marker = left;
+                foreach (var entry in apps.Entries.Where(x => x.IsPinned))
+                {
+                    if (list.ItemContainerGenerator.ContainerFromItem(entry) is not FrameworkElement item
+                        || position.X <= SlotLeft(item) + item.ActualWidth / 2)
+                        break;
+                    index++;
+                    marker = SlotLeft(item) + item.ActualWidth;
+                }
+                nearest = (apps, index, marker);
+            }
+        }
+        return nearest;
     }
 
     private void PreviewWidgetDrag(Point position)
@@ -295,16 +338,35 @@ internal partial class BarWindow : Window
 
     private void Zones_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = CanDropWidget(e) ? DragDropEffects.Move : DragDropEffects.None;
-        if (e.Effects == DragDropEffects.Move)
-            PreviewWidgetDrag(e.GetPosition(Zones));
         e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        PinMarker.Visibility = Visibility.Collapsed;
+        if (CanDropWidget(e))
+        {
+            e.Effects = DragDropEffects.Move;
+            PreviewWidgetDrag(e.GetPosition(Zones));
+        }
+        else if (PinDropTarget(e) is { } pin)
+        {
+            e.Effects = IconDrag.FileEffect(e);
+            PinMarkerOffset.X = Math.Clamp(pin.MarkerX - PinMarker.Width / 2, 0, Math.Max(0, Zones.ActualWidth - PinMarker.Width));
+            PinMarker.Visibility = Visibility.Visible;
+        }
     }
+
+    private void Zones_DragLeave(object sender, DragEventArgs e) => PinMarker.Visibility = Visibility.Collapsed;
 
     private void Zones_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
         e.Effects = DragDropEffects.None;
+        PinMarker.Visibility = Visibility.Collapsed;
+        if (PinDropTarget(e) is { } pin && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            pin.Apps.PinFiles(files, pin.Index);
+            e.Effects = IconDrag.FileEffect(e);
+            return;
+        }
         if (!CanDropWidget(e))
             return;
 
@@ -489,6 +551,7 @@ internal partial class BarWindow : Window
         var bar = Settings.Bar;
         var monitor = Monitors.Find(_monitor ?? bar.Monitor);
         _services.Bar.IsOnPrimaryMonitor = monitor.IsPrimary;
+        _services.Bar.Monitor = monitor.Handle;
         _services.Bar.Scale = monitor.Scale;
         var scale = monitor.Scale;
         var height = (int)Math.Round(bar.Height * scale);

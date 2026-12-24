@@ -12,7 +12,7 @@ internal sealed class NoSettings;
 internal sealed partial class StartWidget(WidgetContext context) : WidgetViewModelBase(context)
 {
     [RelayCommand]
-    private void Open() => ShellActions.OpenStartMenu();
+    private void Open() => ShellActions.OpenStartMenu(Bar.Monitor);
 }
 
 internal sealed class SpacerSettings
